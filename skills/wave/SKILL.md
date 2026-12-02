@@ -69,8 +69,7 @@ Yours to do, never a worker's.
    Every decision the operator owes goes in ONE question, the recommended option first, in their language, asked
    with the harness's question tool. Never "nothing to do, what do you want?".
 6. **Record after the answer.** Merge only the PRs the yes names, while their head is the one it named. In the
-   tracker: one comment per ticket with the verdict, the PR and the proof; user-visible work goes to review, not
-   done, until the operator accepts; a follow-up ticket for each risk a worker declared out of scope. A decision
+   tracker: one comment per ticket with the verdict, the PR and the proof; closing follows `ticket`; a follow-up ticket for each risk a worker declared out of scope. A decision
    the operator gave goes to the project's product doc, the one place decisions live. Remove the worktrees and
    branches you created.
 

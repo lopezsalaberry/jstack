@@ -159,7 +159,7 @@ def test_a_wave_is_validated_before_anything_is_recommended_and_the_operator_is_
         4: ("A red build does not undo a merge.",),
         5: ("ONE recommendation and up to two alternatives", "Every decision the operator owes goes in ONE question, the recommended option first",
             'Never "nothing to do, what do you want?".', "No hashes."),
-        6: ("Merge only the PRs the yes names, while their head is the one it named.", "user-visible work goes to review, not done",
+        6: ("Merge only the PRs the yes names, while their head is the one it named.", "closing follows `ticket`",
             "goes to the project's product doc, the one place decisions live."),
     }
     for step, phrases in pins.items():
@@ -220,3 +220,11 @@ def test_three_rules_from_the_first_real_tickets():
     assert "or a shared component or module that many screens or callers go through" in review
     assert "take another model of it before the author's own model" in review
     assert "the cheaper of two that are equally independent" in review
+
+
+def test_closing_follows_one_rule_in_ticket_and_the_others_point_to_it():
+    ticket = (ROOT / "skills/ticket/SKILL.md").read_text()
+    assert "only where the repo's `AGENTS.md` delegates it" in ticket and "scripts/release-tickets" in ticket
+    for name in ("wave", "groom"):
+        text = (ROOT / f"skills/{name}/SKILL.md").read_text()
+        assert "until the operator accepts" not in text, name

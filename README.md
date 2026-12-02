@@ -53,7 +53,7 @@ when the skills grow past a word budget, so a new paragraph has to replace an ol
 | Skill | Purpose |
 |---|---|
 | `jstack` | Reference: the rules card, settings, harness actions, status words, `RUNSTATE.md`; `doctor` |
-| `ticket` | One ticket from the first edit to the merged PR: worktree, proof, PR, `check`, merge. Tools: `checklist-init`, `proof-valid`, `token-lint`, `publish`, `check`, `pr-wait` |
+| `ticket` | One ticket from the first edit to the merged PR: worktree, proof, PR, `check`, merge. Tools: `checklist-init`, `proof-valid`, `token-lint`, `publish`, `check`, `pr-wait`, `release-tickets` |
 | `review` | One round by an agent that did not write the change: break mode for high-risk changes, verify mode for user-visible ones |
 | `wave` | Several tickets at once, quota and model choice, and the close: validate, recap, recommend. Tools: `brief`, `quota-probe`, `wave-status` |
 | `groom` | By hand: clean and rank the backlog and offer what to work on; changes nothing without a yes |

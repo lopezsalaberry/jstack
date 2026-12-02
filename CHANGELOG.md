@@ -5,6 +5,11 @@ Format follows Keep a Changelog. Versions are tagged `vX.Y.Z`; install a tag, no
 ## Unreleased
 
 ### Added
+- `scripts/release-tickets` and a closing rule in `ticket`: done is published with the `Done when:` proof (merged and
+  green is enough when nothing user-visible changed); publishing counts as the operator's acceptance only where the
+  repo's `AGENTS.md` delegates it, and a release closes the tickets it holds. Seen in Loudly (2026-11-26): 212 tickets
+  sat in review after releases because no step named which tickets a release held. `wave` and `groom` now point to
+  `ticket` instead of repeating the rule.
 - `computer_use` setting, `ticket` guidance and `scripts/cu-check`: a repo whose surface is a native Mac app names the
   command that drives it, and the ticket proves the change on the real app. Seen in a SoundHouse session (2026-11-22):
   the app could not be driven, so the proof stayed a stand-in, and a blind coordinate click hit the agent's own

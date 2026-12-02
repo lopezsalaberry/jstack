@@ -15,10 +15,10 @@ Run by hand. Nothing here is scheduled.
      recorded decision. Say which one.
    - DELIVERED is work already on the integration branch: its commit is an ancestor of it (find it
      with `git log --grep` on the id, confirm with `git merge-base --is-ancestor`). Move it to review
-     with the commit and PR in a comment, never to canceled: it is done only when the operator accepts.
+     with the commit and PR in a comment, never to canceled: done follows `ticket`.
      A commit naming the ticket does not prove its criteria; say what you did not check.
    - SHIPPED is a ticket in review whose commit is in a published release (`git tag --contains`). Propose done, with the version and
-     SHA in a comment; the operator's yes to the list is the acceptance.
+     SHA in a comment; without a delegated release policy the operator's yes is the acceptance.
    - Real movement is a creation, a status, title or priority change, or a commit; last-updated time and bot comments are not (bulk edits reset them).
    - PARK writes the date and the reason in the tracker (a label or a comment). The next groom skips it until then.
 3. **Ready check** for what stays on top. Ready means you read the code it touches and it has a

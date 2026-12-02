@@ -1300,3 +1300,31 @@ def test_the_ticket_skill_and_the_settings_table_name_computer_use():
     assert "`computer_use`" in (ROOT / "skills/jstack/SKILL.md").read_text()
     guide = (ROOT / "skills/ticket/SKILL.md").read_text()
     assert "cu-check" in guide
+
+
+def test_release_tickets_lists_the_tickets_of_a_release_and_ignores_look_alikes(tmp_path):
+    """2026-12-02: 212 tickets sat in review after releases because no step named which tickets a release held."""
+    r = tmp_path / "repo"
+    r.mkdir()
+    for args in (("init", "-q", "-b", "main"), ("config", "user.email", "t@t"), ("config", "user.name", "t")):
+        git(r, *args)
+    def commit(message):
+        (r / "f").write_text(message)
+        git(r, "add", "f")
+        git(r, "commit", "-q", "-m", message)
+    commit("before the release (LOUD-1)")
+    git(r, "tag", "v1")
+    commit("Fix the parser (LOUD-7)")
+    commit("Notes\n\nCloses LOUD-9, SH-3 and LOUD-7")
+    commit("Use UTF-8 and SHA-256 for the cache")
+    commit("Mention LOUD-12 in passing")
+    commit("Closes LOUD-120")
+    tool = ROOT / "skills/ticket/scripts/release-tickets"
+    out = run([tool, "v1", "main", "--keys", "LOUD,SH", "--repo", r])
+    assert out.returncode == 0, out.stderr
+    rows = {line.split()[0]: line.split()[1] for line in out.stdout.splitlines()}
+    assert rows == {"LOUD-7": "closes", "LOUD-9": "closes", "LOUD-12": "mentions", "LOUD-120": "closes", "SH-3": "closes"}, out.stdout
+    assert "LOUD-1 " not in out.stdout and "UTF" not in out.stdout and "SHA" not in out.stdout
+    assert run([tool, "v1", "main", "--repo", r]).returncode == 64
+    assert run([tool, "v1", "main", "--keys", "lo ud", "--repo", r]).returncode == 64
+    assert run([tool, "nope", "main", "--keys", "LOUD", "--repo", r]).returncode == 2

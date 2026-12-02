@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""release-tickets: which tickets a release includes, read from git only.
+
+  release-tickets FROM TO --keys KEY[,KEY...] [--repo PATH] [--json]
+
+Lists the ticket ids named by the commits in FROM..TO (two tags, or a tag and a branch), for the tracker keys
+given (`LOUD,SH`). Keys are required: without them `UTF-8` or `SHA-256` would read as tickets.
+
+One line per ticket: `<id>  closes|mentions  <n> commits  <short hash> <subject of the newest>`.
+`closes` means a commit says `Closes`, `Fixes` or `Resolves` before the id; otherwise `mentions`. A commit that
+names a ticket does not prove its `Done when:` holds: the caller still checks the proof before moving it.
+Read-only. Exit 0 with the list (empty is fine), 64 on a bad argument, 2 when git cannot read the range.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+CLOSING = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[:\s]+(?:[A-Z][A-Z0-9]*-\d+(?:\s*[,&]\s*|\s+and\s+)?)+")
+
+
+def commits(repo: str, start: str, end: str) -> list[tuple[str, str, str]]:
+    done = subprocess.run(["git", "-C", repo, "log", f"{start}..{end}", "--format=%h%x1f%s%x1f%b%x1e"],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        print(f"release-tickets: git cannot read {start}..{end}: {done.stderr.strip()}", file=sys.stderr)
+        raise SystemExit(2)
+    rows = []
+    for entry in done.stdout.split("\x1e"):
+        parts = entry.strip("\n").split("\x1f")
+        if len(parts) == 3 and parts[0].strip():
+            rows.append((parts[0].strip(), parts[1], parts[2]))
+    return rows
+
+
+def tickets(rows: list[tuple[str, str, str]], keys: list[str]) -> dict[str, dict]:
+    pattern = re.compile(r"\b((?:%s)-\d+)\b" % "|".join(map(re.escape, keys)))
+    found: dict[str, dict] = {}
+    for short, subject, body in rows:          # git log is newest first
+        text = f"{subject}\n{body}"
+        for ticket in dict.fromkeys(pattern.findall(text)):
+            entry = found.setdefault(ticket, {"id": ticket, "kind": "mentions", "commits": 0, "hash": short, "subject": subject})
+            entry["commits"] += 1
+            for match in CLOSING.finditer(text):
+                if ticket in re.findall(r"[A-Z][A-Z0-9]*-\d+", match.group(0).upper()):
+                    entry["kind"] = "closes"
+    return found
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="release-tickets", description=__doc__.split("\n\n")[0])
+    parser.add_argument("start", metavar="FROM")
+    parser.add_argument("end", metavar="TO")
+    parser.add_argument("--keys", required=True)
+    parser.add_argument("--repo", default=".")
+    parser.add_argument("--json", action="store_true")
+    try:
+        args = parser.parse_args()
+    except SystemExit as stop:
+        return 64 if stop.code not in (0, None) else 0
+    keys = [k.strip().upper() for k in args.keys.split(",") if k.strip()]
+    if not keys or not all(re.fullmatch(r"[A-Z][A-Z0-9]*", k) for k in keys):
+        print("release-tickets: --keys takes tracker keys such as LOUD,SH", file=sys.stderr)
+        return 64
+    found = tickets(commits(args.repo, args.start, args.end), keys)
+    ordered = sorted(found.values(), key=lambda t: (t["id"].rsplit("-", 1)[0], int(t["id"].rsplit("-", 1)[1])))
+    if args.json:
+        print(json.dumps(ordered, indent=2))
+    else:
+        for t in ordered:
+            print(f"{t['id']}  {t['kind']}  {t['commits']} commits  {t['hash']} {t['subject']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

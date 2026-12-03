@@ -133,6 +133,15 @@ def test_an_orchestrator_that_is_not_claude_does_not_send_its_workers_to_claude(
         assert needle in flat(wave), needle
 
 
+def test_the_card_keeps_every_subagent_of_a_non_claude_orchestrator_on_its_provider():
+    """2026-12-03: the Neon orchestrators of Loudly and SoundHouse sent a research subagent (an audit, no ticket, so no `wave` and
+    no `scripts/brief`) to claude-opus-5-5. The rule lived only in `wave` and the settings; the card is what every agent loads."""
+    card = flat(CARD.search((ROOT / "templates/AGENTS.md").read_text()).group(0))
+    for needle in ("If you are not a Claude model, every worker and subagent, research and audits included, starts on your own provider",
+                   "only UI/UX work, a reviewer from `reviewer_models` or a model the operator names go elsewhere"):
+        assert needle in card, needle
+
+
 def test_the_orchestrator_names_the_model_and_quota_never_picks_it():
     wave = read("skills/wave/SKILL.md")
     for needle in ("A delegate that is not told its model inherits yours.", "the operator's suggestions in `routing`",

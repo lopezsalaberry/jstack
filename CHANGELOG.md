@@ -4,6 +4,12 @@ Format follows Keep a Changelog. Versions are tagged `vX.Y.Z`; install a tag, no
 
 ## Unreleased
 
+### Changed
+- Card rule 6: if you are not a Claude model, every worker and subagent, research and audits included, starts on your
+  own provider; only UI/UX, a reviewer from `reviewer_models` or a model the operator names go elsewhere. Seen
+  2026-12-03: the Gemini 4 Neon orchestrators of Loudly and SoundHouse sent an audit subagent (no ticket, so no `wave`
+  and no `scripts/brief`) to claude-opus-5-5. The rule was only in `wave` and the settings.
+
 ### Added
 - `scripts/release-tickets` and a closing rule in `ticket`: done is published with the `Done when:` proof (merged and
   green is enough when nothing user-visible changed); publishing counts as the operator's acceptance only where the

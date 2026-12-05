@@ -83,6 +83,34 @@ def card_state(repo: Path) -> tuple[str, str]:
     return "warn", (f"no file an agent reads here carries the rules card, so the rules are not followed. Run `install.sh --card "
                     f"{repo / 'AGENTS.md'}` for this repo, or `--card` with the file your harness loads for every repo")
 
+MODEL_PIN = re.compile(r"(?:claude-(?:opus|sonnet|haiku)|gemini|gpt|grok)-\d[\w.-]*\w|(?:claude-(?:opus|sonnet|haiku)|gemini|gpt|grok)-\d")
+ROLE_WORD = re.compile(r"worker|implement|c[oó]digo|dise[ñn]o|design|orquest|orchestr|backend|review|revis", re.I)
+
+
+def repo_conflicts(repo: Path, configured: dict, env: dict) -> list[tuple[str, str]]:
+    """What a repo says that the plugin and the operator already say, and could say differently. A repo copy of the card, a model
+    pinned to a role in prose, or its own reviewer order each goes stale on its own, and an agent that reads only the repo follows
+    the stale one (2026-12-05: an orchestrator on Neon launched Sonnet workers because the repo's docs said so)."""
+    found: list[tuple[str, str]] = []
+    agents = repo / "AGENTS.md"
+    text = agents.read_text(errors="replace") if agents.is_file() else ""
+    template = SKILLS.parent / "templates" / "AGENTS.md"
+    shipped = CARD.search(template.read_text()) if template.is_file() else None
+    own = CARD.search(text)
+    if own and shipped and " ".join(own.group(0).split()) != " ".join(shipped.group(0).split()):
+        found.append(("repo copy of the rules card", "AGENTS.md carries an older or edited card that contradicts the current one. "
+                      "Delete it (the file the harness loads for every repo has it) or refresh it with `install.sh --card AGENTS.md`"))
+    prose = re.sub(r"## jstack settings.*?(?=\n## |\Z)", "", CARD.sub("", text), flags=re.S)
+    pinned = sorted({m.group(0) for line in prose.splitlines() if ROLE_WORD.search(line) for m in MODEL_PIN.finditer(line)})
+    if pinned:
+        found.append(("models pinned to a role in the repo text", f"{', '.join(pinned)} in AGENTS.md. Which model does a job lives in "
+                      "`routing` and in the operator's settings, not in prose: a repo that names one overrides them without saying so"))
+    mine, theirs = configured.get("reviewer_models"), settings.user_values(env).get("reviewer_models")
+    if mine and theirs and mine.strip() != theirs.strip():
+        found.append(("reviewer_models overrides the operator's", f"repo says {mine!r}, the operator's settings say {theirs!r}. "
+                      "Remove the repo line unless this repo really needs a different order"))
+    return found
+
 
 def newest_tag(checkout: Path) -> tuple:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0",
@@ -148,6 +176,8 @@ def main() -> None:
         say(level, "UI design gate", detail)
         level, detail = card_state(repo)
         say(level, "rules card", detail)
+        for name, detail in repo_conflicts(repo, configured, os.environ):
+            say("warn", name, detail)
         unknown = sorted(set(configured) - set(settings.DEFAULTS))
         if unknown:
             say("warn", "settings this version does not read", f"{', '.join(unknown)}: remove them from the `## jstack settings` block")

@@ -240,6 +240,25 @@ def test_doctor_names_what_is_missing(tmp_path):
     assert "ok   quota_probe runs" in present.stdout
 
 
+def test_doctor_flags_what_a_repo_says_that_the_plugin_already_says(tmp_path):
+    shipped = (ROOT / "templates/AGENTS.md").read_text()
+    stale = "<!-- jstack-card -->\n## How work is done here (jstack)\nold rule\n<!-- /jstack-card -->\n"
+    text = ("# Project\n" + stale + "\n## Models\n- Implementation workers: `claude-sonnet-5-5`.\n- Notes about gpt-6.1 and the weather.\n\n"
+            "## jstack settings\n\nreviewer_models: cursor:grok-4.7\n")
+    r = repo(tmp_path, text)
+    operator = tmp_path / "operator"
+    operator.write_text("reviewer_models: cursor, claude:claude-opus-5-5, auto\n")
+    env = {"PATH": str(tools_dir(tmp_path / "x", True)) if (tmp_path / "x").mkdir() is None else "", "JSTACK_USER_SETTINGS": str(operator)}
+    out = run([DOCTOR, "--repo", r], cwd=tmp_path, env=env).stdout
+    assert "warn repo copy of the rules card" in out
+    assert "warn models pinned to a role in the repo text: claude-sonnet-5-5 in AGENTS.md" in out and "gpt-6.1" not in out.split("pinned")[1].split("\n")[0]
+    assert "warn reviewer_models overrides the operator's" in out
+    clean = repo(tmp_path / "c" if (tmp_path / "c").mkdir() is None else tmp_path, "# Project\n")
+    ok = run([DOCTOR, "--repo", clean], cwd=tmp_path, env=env).stdout
+    assert "repo copy of the rules card" not in ok and "pinned" not in ok and "overrides the operator" not in ok
+    assert shipped  # the shipped template exists
+
+
 # --- wave status ------------------------------------------------------------
 
 def test_wave_status_reads_runstate_of_every_worktree(tmp_path):

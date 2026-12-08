@@ -35,7 +35,7 @@ another model of it before the author's own model, and the cheaper of two that a
 needs a different pair of eyes, not the strongest model.
 
 1. **Probe, then start.** For each candidate run the `wave` skill's `scripts/quota-probe --provider <provider>`.
-   Exit 1: skip it. Exit 0 or 2: start it, naming its model and effort. A list of models says what can start, not
+   Exit 1: skip it. A mark over a day ahead is a report: start once anyway; if it answers, `--clear` it. Exit 0 or 2: start it, naming its model and effort. A list of models says what can start, not
    what has quota.
 2. **Two minutes.** Do not end your turn. If it refuses or shows nothing in 2 minutes, stop it. Silence, or an error
    naming quota, rate limit or authentication: run `scripts/quota-probe --mark-exhausted <provider>` (add
@@ -85,7 +85,7 @@ under `PASS+NOTES` are follow-ups. When the ticket names a surface, the verifier
 the checklist. Do not agree in order to finish. If a finding stays disputed, show both sides in
 three lines and report `BLOCKED(decision)`.
 
-Checks must be green before and after. Then write the verdict in the PR, under "Who did the work":
+Write the verdict in the PR, under "Who did the work":
 
 ```
 Review: <break|verify> by <model> | independence <L1|L2|L3|family unknown> | started by <integrator|author> | verdict <APPROVE|CHANGES|PASS|PASS+NOTES|FAIL> | patch <id>

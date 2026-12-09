@@ -17,6 +17,8 @@ Always:
   surface      when the ticket must be proven somewhere (the checklist's `Required surface:` line, or --surface from
                whoever validates), one row is PASS at level 5 with that Surface. Proof elsewhere is a stand-in
   design       a change to `ui_paths` files passes `design_check`, or the shipped token-lint when it is empty
+  local        `local_check` exits 0 (the repo's suite remote CI cannot run); its output goes next to the checklist.
+               SKIP when the setting is empty, so a repo without it pays nothing
 With --pr N (needs `gh`):
   head         the PR's head is this HEAD
   screenshot   a UI change links a picture or video file a reader can open, and its "Not shown" line is written
@@ -181,6 +183,24 @@ def main(argv: list[str]) -> int:
         except OSError as error:
             ok, detail = False, f"cannot run the design check: {error}"
         say("PASS" if ok else "FAIL", "design", f"{len(ui)} UI file(s)" if ok else detail)
+
+    # The repo's suite that remote CI cannot run (it needs services, or CI is off): run here, on every change.
+    local = values["local_check"].strip()
+    if not local:
+        say("SKIP", "local", "`local_check` is empty")
+    else:
+        started = time.monotonic()
+        try:
+            done = subprocess.run(local, shell=True, cwd=root, capture_output=True, text=True)
+            ok, output = done.returncode == 0, done.stdout + done.stderr
+        except OSError as error:
+            ok, output = False, f"cannot run `local_check`: {error}"
+        log = checklist.parent / "local-check.txt" if checklist else None
+        if log:
+            log.write_text(output)
+        where = f", full output in {log.relative_to(root)}" if log else ""
+        say("PASS" if ok else "FAIL", "local", f"`{local}` in {time.monotonic() - started:.0f}s{where}" if ok else
+            " | ".join(output.strip().splitlines()[-3:]) + where)
 
     if not args.pr:
         say("SKIP", "pull request", "pass --pr N to check the PR's head, screenshot, review, CI and mergeability")

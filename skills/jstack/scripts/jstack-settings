@@ -25,6 +25,7 @@ DEFAULTS = {
     "ui_paths": "",
     "design_tokens": "design/tokens.json",
     "design_check": "",
+    "local_check": "",
     "verify_mode": "visible",
     "reviewer_models": "auto",
     "publish": "auto",

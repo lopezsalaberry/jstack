@@ -1311,6 +1311,28 @@ def test_check_runs_a_repos_own_design_command_as_the_shell_line_it_is(tmp_path)
     assert "FAIL design" in _check(r)[1]
 
 
+def test_check_runs_the_repos_local_suite_on_every_change_and_skips_without_one(tmp_path):
+    """2026-12-09 (TLC-173): GitHub Actions was off and a broken Vitest alias reached develop with no gate seeing it.
+    `local_check` runs on every change, UI or not; its output is kept next to the checklist."""
+    r = _proven_ticket(tmp_path)
+    _row(r, "| the note is saved | PASS | 4 | ran it | after.txt | |")
+    code, lines, out = _check(r)
+    assert code == 0 and "SKIP local" in lines, out
+    (r / "AGENTS.md").write_text("# P\n\n## jstack settings\nintegration_branch: main\n"
+                                 "local_check: echo suite ran && test -f AGENTS.md\n")
+    git(r, "commit", "-q", "-am", "local suite")
+    _row(r, "| the note is saved | PASS | 4 | ran it | after.txt | |")
+    code, lines, out = _check(r)
+    assert code == 0 and "PASS local" in lines, out
+    assert "suite ran" in next((r / ".artifacts").glob("*/local-check.txt")).read_text()
+    (r / "AGENTS.md").write_text("# P\n\n## jstack settings\nintegration_branch: main\n"
+                                 "local_check: echo 'Tests  1 failed' && exit 1\n")
+    git(r, "commit", "-q", "-am", "failing local suite")
+    _row(r, "| the note is saved | PASS | 4 | ran it | after.txt | |")
+    code, lines, out = _check(r)
+    assert code == 1 and "FAIL local" in lines and "Tests  1 failed" in out, out
+
+
 # --- computer use -----------------------------------------------------------
 
 def test_cu_check_skips_when_unset_passes_when_ready_and_fails_when_the_command_does(tmp_path):

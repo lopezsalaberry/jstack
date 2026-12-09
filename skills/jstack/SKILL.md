@@ -7,13 +7,12 @@ description: "Reference for the settings, harness actions, status words and RUNS
 
 Five skills: `ticket` (one change, from the first edit to the merged PR), `review` (one round by someone who did not
 write it), `wave` (several tickets at once, and what is next), `groom` (the backlog, by hand) and this reference.
-Requires `git`, `gh` (authenticated) and `python3`. `scripts/doctor` (or `./install.sh --doctor`) names what is
-missing.
+Requires `git`, `gh` (authenticated) and `python3`; `scripts/doctor` names what is missing.
 
 ## The rules card
 
-The rules every session follows are one short block, the card at the top of `templates/AGENTS.md`. A rule works only if it
-is read, and a skill is read only when loaded, so the card sits in a file the harness always loads. `./install.sh --card <file>`
+The rules every session follows are one short block, the card at the top of `templates/AGENTS.md`, kept in a file the
+harness always loads. `./install.sh --card <file>`
 writes it, and replaces an older one, in a repo's `AGENTS.md` or in the file your harness loads for every repo. `doctor` says when
 no such file has the current card.
 
@@ -31,6 +30,7 @@ environment `JSTACK_<KEY>`, then the repo, then the operator's file, then the de
 | `ui_paths` | empty | Comma list of globs (`src/ui/**, **/*.css`) that mark a change as UI; a glob that starts with `!` takes files back out (`src/**, !src/lib/**`). Empty: the design gate is off |
 | `design_tokens` | `design/tokens.json` | The design system's tokens, which the shipped token-lint checks against |
 | `design_check` | empty | Command that must exit 0 on a UI change, run from the repo root. Empty: the shipped token-lint |
+| `local_check` | empty | Command `check` runs on every change from the repo root; must exit 0. For what remote CI cannot run. Empty: off |
 | `verify_mode` | `visible` | When `review` runs in verify mode: `off`, `visible` (user-visible changes) or `always` |
 | `reviewer_models` | `auto` | Ordered preference for `review`: `provider:model`, a bare `provider`, or `auto` (anything the harness can start, other families first). the first that has quota wins |
 | `publish` | `auto` | Who takes a green ticket to users (release, deploy, store): `auto` you, once the gates pass; `card` one card to the operator with your recommendation, then go on; `never` stop at the merge. Night work never publishes, whatever this says |

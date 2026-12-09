@@ -5,6 +5,11 @@ Format follows Keep a Changelog. Versions are tagged `vX.Y.Z`; install a tag, no
 ## Unreleased
 
 ### Changed
+- `wave`: picking an outcome in `groom` is the go for all its pieces (run to the end, stop only for a product decision or
+  an irreversible step), and each worker's report is validated and merged as it arrives, so a free slot starts the next
+  piece that does not overlap. Step 6 no longer reads as if the merge waited for the operator's answer. `ticket`: a failing
+  test that proves a fix is proof, not a keeper; it is committed only when the repo's testing bar says so. Both follow
+  tstack's 2026-12 changes (act on results as they arrive; proof is not a permanent test).
 - Card rule 6: if you are not a Claude model, every worker and subagent, research and audits included, starts on your
   own provider; only UI/UX, a reviewer from `reviewer_models` or a model the operator names go elsewhere. Seen
   2026-12-03: the Gemini 4 Neon orchestrators of Loudly and SoundHouse sent an audit subagent (no ticket, so no `wave`

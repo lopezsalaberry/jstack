@@ -28,13 +28,13 @@ first. Never touch anything outside the repo.
 ## 2. Change
 
 The smallest change that fixes the case that happened, not every case that could. For a bug, before you guess at
-the cause, get one command that fails on it and save its output as `.artifacts/<ticket>/before.txt`. Commit the failing test before the fix when the repo
-can test it cheaply.
+the cause, get one command that fails on it and save its output as `.artifacts/<ticket>/before.txt`. A failing test is proof, not a keeper: commit it only
+if the repo's testing bar says so.
 
 ## 3. Prove
 
 Proof is something you observed in this session on the real thing: the running app, the actual value, the delivered
-artifact. A cached screenshot or another agent's word is not. Say how far each claim got:
+artifact. Say how far each claim got:
 
 1. You said so. 2. You pointed at the line. 3. You walked the failing case through the code.
 4. **You ran it**: a script or test that calls the real code. 5. **You reproduced it** in the running, delivered artifact.
@@ -101,7 +101,7 @@ command, add a file or widen the change. Decide from the code and the ticket; do
 sentence of hypothesis, the smallest change that tests it, and the failing check run again: keep it if the number
 of failures went down, revert it if not. The
 same failure twice on the same idea means the idea is wrong: write it down, test it directly, change approach. A
-broken tool or sandbox gets fixed and does not count. If the change grows, land a smaller part.
+broken tool or sandbox gets fixed and does not count.
 
 Report `BLOCKED(env|task|decision)` only when three tries in a row moved nothing, the next step is
 irreversible or outside what you may do, you cannot prove the change, the goal is ambiguous in a way that changes

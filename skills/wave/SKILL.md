@@ -17,6 +17,8 @@ a ticket with no `Touches:` runs alone.
 At the start of a session run `scripts/wave-status`, list the open PRs and relaunch what is `WAITING` before you
 pick new work.
 
+Picking an outcome in `groom` is the go for all its pieces: fill in missing fields, start a piece that needs another's merge after it, and run to the end without asking again. Stop only for a product decision or an irreversible step (never production or data deletion).
+
 ## Launch
 
 1. **Quota.** `scripts/quota-probe --provider <provider>` before every launch. Exit 1: not that provider. Exit 0
@@ -32,18 +34,17 @@ pick new work.
    Start one worker with it through the harness's delegate action, on that model and effort. A
    delegate that is not told its model inherits yours. `max_parallel` caps how many run.
 4. **A refusal is data.** A start refused for quota, rate limit or authentication, or that shows nothing in 2 minutes:
-   run `scripts/quota-probe --mark-exhausted <provider>` (`--until <date>` and `--reason` when the refusal names its
-   end) and relaunch on the next provider that passes. Any other error is a start fault: never mark it; run its CLI headless (`docs/TROUBLESHOOTING.md`) first. On
+   run `scripts/quota-probe --mark-exhausted <provider>` (`--until <date>`, `--reason` as the probe says) and relaunch on the next provider that passes. Any other error is a start fault: never mark it; run its CLI headless (`docs/TROUBLESHOOTING.md`) first. On
    HTTP 429 halve the number running and climb back one at a time.
 5. **The only wait.** When nothing can start, the ticket is `WAITING` until a probe passes. Never fail a ticket for
-   quota. Pay-per-token routes are used only when the operator asks for them for that task.
+   quota.
 
 ## While it runs
 
-Launch the next ticket as each worker reports. `WAITING <condition>` is parked, not done: when the condition holds,
+Act on each report as it arrives: validate and merge that ticket (steps 2 and 3 below), then start the next one that does not overlap, so no slot idles. `WAITING <condition>` is parked, not done: when the condition holds,
 start ONE fresh worker from the WIP commit and `RUNSTATE.md`, with a new brief (`--note "continue from RUNSTATE.md
 at <sha>"`). A worker whose branch has not moved for an hour and that has not reported is treated the same way.
-New work for a ticket goes to a fresh worker with the whole brief. Message an old worker only when the work needs what lives in it: its checkout or a process. `BLOCKED` tickets go to the operator together, in one message.
+New work goes to a fresh worker with the whole brief. `BLOCKED` tickets go to the operator together, in one message.
 
 ## When it drains
 
@@ -68,7 +69,7 @@ Yours to do, never a worker's.
    Then ONE recommendation and up to two alternatives, each with what changes for the user, why now, and its risk.
    Every decision the operator owes goes in ONE question, the recommended option first, in their language, asked
    with the harness's question tool. Never "nothing to do, what do you want?".
-6. **Record after the answer.** Merge only a PR whose head is the one you validated. In the
+6. **Record after the answer.** A PR was merged at step 3, only if its head is the one you validated. In the
    tracker: one comment per ticket with the verdict, the PR and the proof; closing follows `ticket`; a follow-up ticket for each risk a worker declared out of scope. A decision
    the operator gave goes to the project's product doc, the one place decisions live. Remove the worktrees and
    branches you created.

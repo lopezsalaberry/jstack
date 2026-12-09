@@ -8,7 +8,7 @@ description: "Take one ticket from the first edit to a merged pull request: its 
 One ticket, one branch, one pull request. The scripts named here are in this skill's `scripts/` folder.
 
 **Green means go.** When `check` prints no `FAIL` and any review it needs is in, merge the repo's way and
-take its next step (release, publish), unasked. Ask only before the irreversible: deleting or rewriting data, production credentials or auth, widening access, rewriting shared history.
+take its next step unasked (publish only as the `publish` setting says). Ask only before the irreversible: deleting or rewriting data, production credentials or auth, widening access, rewriting shared history.
 "Full send" means nobody is watching: you may force-push this PR's own branch with `--force-with-lease` and use
 any test method the proof needs even if a project file says to ask
 first. Never touch anything outside the repo.
@@ -120,7 +120,7 @@ Merge the repo's way, through branch protection, never with `--admin`.
 Do not hold a green ticket for a batch. If the operator said to
 stop before merging, or the repo has one integrator, leave the PR open and green and report `READY_FOR_INTEGRATOR`
 with the PR and its head. After the merge remove the worktree and the branch (`git branch -D`; `-d` refuses after a
-squash). Tracker: done when merged and green if nothing user-visible changed; else review until published with the `Done when:` proof. Publishing counts as the operator's acceptance only where the repo's `AGENTS.md` delegates it; the publisher comments PR, SHA and version, moves it, rereads it. A release applies this to each ticket, `closes` first; `scripts/release-tickets FROM TO --keys K` lists them.
+squash). Tracker: done when merged and green if nothing user-visible changed; else review until published with the `Done when:` proof. Publishing counts as the operator's acceptance only where `publish` is `auto`; the publisher comments PR, SHA and version, moves it, rereads it. A release applies this to each ticket, `closes` first; `scripts/release-tickets FROM TO --keys K` lists them.
 
 **No pull requests here** (the remote is not on GitHub, or the repo's contract lands by direct push): run
 `scripts/check <ticket>` without `--pr` and show the before and after in your message. Land on the integration branch

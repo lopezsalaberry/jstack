@@ -5,6 +5,9 @@ Format follows Keep a Changelog. Versions are tagged `vX.Y.Z`; install a tag, no
 ## Unreleased
 
 ### Added
+- `publish` setting (`auto` default, `card`, `never`): says once, in jstack, who takes a green ticket to users. `ticket` no longer
+  leaves publication to whatever prose a repo's AGENTS.md carries. Seen 2026-12-09: an orchestrator waited a day and asked for a
+  go-ahead its project's ficha had already given, because the rule lived in three places with three wordings.
 - `wave/scripts/reviewer-pick`: reads `reviewer_models` and the quota marks and prints `<providerInstanceId> <model>` for each
   entry that can start, best first. `review` step 2 now says to start the first line as printed. Seen 2026-12-09: SoundHouse and
   Loudly reviewed with a fresh Opus while Cursor had quota, because each orchestrator read the order as prose and nothing in code

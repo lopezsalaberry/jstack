@@ -3,7 +3,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOTAL = 5625        # the five skills together (raised from 5600 on purpose: a picked outcome runs to the end, each report is acted on as it arrives)
+TOTAL = 5660        # the five skills together (raised from 5600, then 5625, on purpose: a picked outcome runs to the end, each report is acted on as it arrives; the `publish` setting)
 PER_SKILL = 1700    # the longest one a worker loads
 words = lambda path: len(path.read_text().split())
 

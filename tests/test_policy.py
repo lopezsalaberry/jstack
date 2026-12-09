@@ -233,7 +233,7 @@ def test_three_rules_from_the_first_real_tickets():
 
 def test_closing_follows_one_rule_in_ticket_and_the_others_point_to_it():
     ticket = (ROOT / "skills/ticket/SKILL.md").read_text()
-    assert "only where the repo's `AGENTS.md` delegates it" in ticket and "scripts/release-tickets" in ticket
+    assert "only where `publish` is `auto`" in ticket and "scripts/release-tickets" in ticket
     for name in ("wave", "groom"):
         text = (ROOT / f"skills/{name}/SKILL.md").read_text()
         assert "until the operator accepts" not in text, name

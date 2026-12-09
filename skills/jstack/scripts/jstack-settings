@@ -27,6 +27,7 @@ DEFAULTS = {
     "design_check": "",
     "verify_mode": "visible",
     "reviewer_models": "auto",
+    "publish": "auto",
     # Measured in Open Training, 2026-11-14/15: the three tickets escalated to the operator were 3 of 14 on Sonnet,
     # none of 8 on Opus, all hard logic (a dual write, matching sessions, reading free text).
     "routing": "the strongest model (Opus) for bug fixes, data or schema changes, parsers and anything that reads outside input, auth and security, concurrency, and every UI or UX change; the fast model (Sonnet) for mechanical edits, docs, and small features that follow an existing pattern and change no data",

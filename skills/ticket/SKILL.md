@@ -130,7 +130,7 @@ only if the repo's contract lets you, after its own checks; otherwise report `RE
 
 One status line (`INTEGRATED <sha>`, `READY_FOR_INTEGRATOR`, `WAITING <condition>`,
 `BLOCKED(env|task|decision) <reason and evidence>`), the PR, what `check` printed, each decision you made for the
-operator, and what you did not verify. Show the before and after pictures.
+operator, and what you did not verify. Paste the Thread block `publish` prints.
 
 ## Asking
 

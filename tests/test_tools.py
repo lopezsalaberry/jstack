@@ -780,6 +780,25 @@ def _fake_gh(tmp_path, pr):
 WEB = "https://example.test/o/r"
 
 
+def test_publish_prints_a_thread_block_with_local_copies_because_private_github_links_show_nothing_in_t3(tmp_path):
+    """T3's client is not logged in to GitHub: the PR's `blob/...?raw=true` links of a private repo are a 404 there, and the
+    report in the thread showed "Image unavailable". The server does open an absolute path, and the worktree is removed
+    after the merge, so the pictures are copied to a folder that stays."""
+    r, bare = _with_origin(tmp_path)
+    shots = r / ".artifacts" / "T-9"
+    shots.mkdir(parents=True)
+    for name in ("before-start.png", "after-start.png", "after-new-panel.png"):
+        (shots / name).write_bytes(name.encode())
+    keep = tmp_path / ".local/share/jstack/evidence"   # the tests run with HOME inside tmp_path
+    done = run([PUBLISH, "T-9", "--repo", r, "--web-base", WEB, "--base", "main", "--not-shown", "x"], cwd=tmp_path)
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert "Thread block" in done.stderr and "Thread block" not in done.stdout, "the PR block stays the PR's"
+    assert f"![Before: start]({keep}/T-9/before-start.png)" in done.stderr
+    assert f"| new panel | (new) | ![After: new panel]({keep}/T-9/after-new-panel.png) |" in done.stderr
+    assert (keep / "T-9" / "after-start.png").read_bytes() == b"after-start.png"
+    assert "github.com" not in done.stderr.split("Thread block", 1)[1], "no link that needs a GitHub login"
+
+
 def test_publish_builds_a_before_and_after_table_in_a_ref_nobody_fetches(tmp_path):
     """Two weeks of four repos: 103 of 214 UI pull requests said "screenshots are under .artifacts/" and showed nothing.
     Real evidence folders averaged 10 MB a ticket, so the folder is not what gets published, and not to a branch."""

@@ -5,6 +5,10 @@ Format follows Keep a Changelog. Versions are tagged `vX.Y.Z`; install a tag, no
 ## Unreleased
 
 ### Changed
+- `publish` also prints a Thread block (stderr): the same table with absolute paths, the files copied to `~/.local/share/jstack/evidence/<ticket>`
+  (`JSTACK_EVIDENCE_DIR`). The PR's `github.com/.../blob/...?raw=true` links are a 404 for anyone not logged in to GitHub
+  when the repo is private, T3's client included (seen 2026-12-09: «Image unavailable» in a report). `ticket` tells the
+  worker to paste that block in its report.
 - `wave`: picking an outcome in `groom` is the go for all its pieces (run to the end, stop only for a product decision or
   an irreversible step), and each worker's report is validated and merged as it arrives, so a free slot starts the next
   piece that does not overlap. Step 6 no longer reads as if the merge waited for the operator's answer. `ticket`: a failing

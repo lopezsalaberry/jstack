@@ -19,6 +19,8 @@ the index and the repo's branches are not touched. With --pr N the block replace
 description. Say what the proof does not cover with --not-shown; without it the block carries a TODO that `check` refuses.
 
 More than --max-files files, or one over --max-mb, is an error that names them: choose, do not upload the folder.
+The same table with paths of this machine, copied to $JSTACK_EVIDENCE_DIR/<ticket> (default ~/.local/share/jstack/evidence), is printed
+to stderr as the Thread block: a private repo's github.com links show nothing to a reader who is not logged in, T3's client included.
 Only a GitHub origin gives links a reader can open; otherwise pass --web-base https://github.com/<owner>/<repo>, or the
 files are listed and stay local. Exit 0 published (or --dry-run), 1 nothing to publish or a failure, 2 too many or too
 large files, an origin that cannot serve them, or a usage error.
@@ -28,6 +30,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -125,6 +128,28 @@ def block(web: str, commit: str, base: str, head: str, states: dict, output: dic
     return "\n".join(lines)
 
 
+def thread_block(ticket: str, states: dict, output: dict, to_dir: Path) -> str:
+    """The same table with paths of this machine. The PR's links are github.com URLs, which a private repo answers with a 404 to
+    anyone not logged in to GitHub (T3's client among them); an absolute path the T3 server can open is shown on any device.
+    The files are copied out of the worktree, which is removed after the merge."""
+    to_dir.mkdir(parents=True, exist_ok=True)
+
+    def cell(side: str, state: str, path: Path | None) -> str:
+        if path is None:
+            return "(new)" if side == "before" else ""
+        copy = to_dir / path.name
+        shutil.copyfile(path, copy)
+        label = f"{side.capitalize()}: {state.replace('-', ' ')}"
+        return f"![{label}]({copy})" if path.suffix.lower() in IMAGES else f"{label} (video): `{copy}`"
+
+    lines = ["| | Before | After |", "|---|---|---|"]
+    for state, sides in states.items():
+        lines.append(f"| {state.replace('-', ' ')} | {cell('before', state, sides.get('before'))} | {cell('after', state, sides.get('after'))} |")
+    for side, path in output.items():
+        shutil.copyfile(path, to_dir / path.name)
+    return "\n".join(lines)
+
+
 def put_in_pr(root: Path, number: str, text: str, env: dict[str, str] | None = None) -> None:
     done = subprocess.run(["gh", "pr", "view", number, "--json", "body", "-q", ".body"], cwd=root, capture_output=True, text=True, env=env)
     if done.returncode != 0:
@@ -190,6 +215,9 @@ def main(argv: list[str]) -> int:
         where = "prepared, nothing pushed" if args.dry_run else f"published; PR #{args.pr} description updated" if args.pr else "published; paste the block below into the PR description"
         print(f"publish: {len(files)} file(s) {where}", file=sys.stderr)
         print(text)
+        evidence = Path(os.environ.get("JSTACK_EVIDENCE_DIR") or Path.home() / ".local/share/jstack/evidence") / args.ticket
+        print("\nThread block (for your report in the thread, not for the PR; paths of this machine, which T3 serves to any client):\n\n"
+              + thread_block(args.ticket, states, output, evidence), file=sys.stderr)
         return 0
     except Fail as error:
         print(f"publish: {error}", file=sys.stderr)

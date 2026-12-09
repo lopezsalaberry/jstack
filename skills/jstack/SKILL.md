@@ -51,6 +51,12 @@ Skills name an action; use your harness's tool for it, or the fallback, which ne
 | Check that a started agent answered | the result of the foreground `Agent` call | `t3_thread_wait` with a 2-minute timeout, then `t3_thread_read` | wait for it with a 2-minute timeout | Read the child's output after 2 minutes |
 | List the models and providers you can start | the `/model` menu | `orchestrator_capabilities` | the model picker | `wave`'s `scripts/reviewer-pick` |
 
+**A decision for the operator goes on a card, every time.** Whatever your harness calls "Ask the user", use it for each choice
+that is theirs: 2-4 distinct options, recommended first, one question per decision. A menu of options written in the
+final message is a defect, even with a good recommendation: the operator answers from a phone and a card is one tap.
+"The card blocks my other work" is not a reason to skip it. Start what does not depend on the answer first (workers,
+gates, waits), then ask. Only when the harness has no question tool, use the fallback in the table and say so in one line.
+
 `pr-wait` is in the `ticket` skill's `scripts/` folder; `babysit-pr` in `extras/` says how to work a PR with it. Never
 use two watchers on one PR. A delegated child never watches a PR its parent owns, and every delegate is told its model and effort.
 

@@ -22,8 +22,7 @@ Picking an outcome in `groom` is the go for all its pieces: fill in missing fiel
 ## Launch
 
 1. **Quota.** `scripts/quota-probe --provider <provider>` before every launch. Exit 1: not that provider. Exit 0
-   or 2: go; 2 means no data, which is not exhaustion, so write "quota unknown". A reading from earlier
-   in the session is not data.
+   or 2: go; 2 means no data, which is not exhaustion, so write "quota unknown".
 2. **Model and effort.** You choose for each ticket, from what the harness can start (see `jstack`) and the
    operator's suggestions in `routing`; depart from one only with a reason you write down; your own provider needs none. If you are not a Claude model, workers start on your
    provider unless the operator's request or a `routing` rule written "always" names another; a Claude preference
@@ -36,12 +35,11 @@ Picking an outcome in `groom` is the go for all its pieces: fill in missing fiel
 4. **A refusal is data.** A start refused for quota, rate limit or authentication, or that shows nothing in 2 minutes:
    run `scripts/quota-probe --mark-exhausted <provider>` (`--until <date>`, `--reason` as the probe says) and relaunch on the next provider that passes. Any other error is a start fault: never mark it; run its CLI headless (`docs/TROUBLESHOOTING.md`) first. On
    HTTP 429 halve the number running and climb back one at a time.
-5. **The only wait.** When nothing can start, the ticket is `WAITING` until a probe passes. Never fail a ticket for
-   quota.
+5. **The only wait.** When nothing can start, the ticket is `WAITING` until a probe passes.
 
 ## While it runs
 
-Act on each report as it arrives: validate and merge that ticket (steps 2 and 3 below), then start the next one that does not overlap, so no slot idles. `WAITING <condition>` is parked, not done: when the condition holds,
+Act on each report: validate and merge it, then start the next non-overlapping ticket so no slot idles. `WAITING <condition>` is parked, not done: when the condition holds,
 start ONE fresh worker from the WIP commit and `RUNSTATE.md`, with a new brief (`--note "continue from RUNSTATE.md
 at <sha>"`). A worker whose branch has not moved for an hour and that has not reported is treated the same way.
 New work goes to a fresh worker with the whole brief. `BLOCKED` tickets go to the operator together, in one message.
@@ -50,8 +48,7 @@ New work goes to a fresh worker with the whole brief. `BLOCKED` tickets go to th
 
 Yours to do, never a worker's.
 
-1. **Account for everyone.** Each worker you launched is done, replaced or absorbed into another. One that never
-   reported is a finding, not an absence.
+1. **Account for everyone.** Each worker you launched is done, replaced or absorbed into another. 
 2. **Validate.** A report is not evidence. For each `READY_FOR_INTEGRATOR`, in its worktree at the PR's head, run
    `ticket`'s `scripts/check <ticket> --pr <number> --integrating` yourself (add `--surface <name>` when the ticket names where it
    must work) and rerun the check that `Done when:` names. The diff

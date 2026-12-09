@@ -19,13 +19,13 @@ no such file has the current card.
 ## Settings
 
 A repo's own values go in its `AGENTS.md` under a heading `## jstack settings`, one `key: value` per line. The
-operator's own (which reviewers to prefer, which models to suggest) go in `~/.config/jstack/settings`, the same
+operator's own go in `~/.config/jstack/settings`, the same
 lines, for every repo on the machine. `scripts/jstack-settings [key]` prints what was resolved. Precedence:
 environment `JSTACK_<KEY>`, then the repo, then the operator's file, then the default.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `remote` | `origin` | The remote that holds the integration branch and the pull requests. A fork whose `origin` is upstream names its own remote here, and `check` and `publish` point `gh` at that repo |
+| `remote` | `origin` | The remote that holds the integration branch and the pull requests. A fork names its own remote here; `check` and `publish` point `gh` at it |
 | `integration_branch` | the remote's default branch | Where green tickets merge |
 | `ui_paths` | empty | Comma list of globs (`src/ui/**, **/*.css`) that mark a change as UI; a glob that starts with `!` takes files back out (`src/**, !src/lib/**`). Empty: the design gate is off |
 | `design_tokens` | `design/tokens.json` | The design system's tokens, which the shipped token-lint checks against |
@@ -33,8 +33,8 @@ environment `JSTACK_<KEY>`, then the repo, then the operator's file, then the de
 | `local_check` | empty | Command `check` runs on every change from the repo root; must exit 0. For what remote CI cannot run. Empty: off |
 | `verify_mode` | `visible` | When `review` runs in verify mode: `off`, `visible` (user-visible changes) or `always` |
 | `reviewer_models` | `auto` | Ordered preference for `review`: `provider:model`, a bare `provider`, or `auto` (anything the harness can start, other families first). the first that has quota wins |
-| `publish` | `auto` | Who takes a green ticket to users (release, deploy, store): `auto` you, once the gates pass; `card` one card to the operator with your recommendation, then go on; `never` stop at the merge. Night work never publishes, whatever this says |
-| `routing` | strongest model for bug fixes, data, parsers, auth, concurrency and UI; fast model for mechanical edits, docs and small features on an existing pattern | Free text the orchestrator reads when it picks a model for a ticket: what to prefer for which kind of work. A suggestion, not a rule. `routing:` with nothing after it turns the default off |
+| `publish` | `auto` | Who publishes a green ticket: `auto` you once gates pass; `card` one card to the operator, then go on; `never` stop at merge. Night work never publishes |
+| `routing` | strongest for bug fixes, data, parsers, auth, concurrency and UI; fast for mechanical, docs and small features | Free text the orchestrator reads when it picks a model for a ticket: what to prefer for which kind of work. A suggestion, not a rule. `routing:` with nothing after it turns the default off |
 | `max_parallel` | empty | Cap on workers at once. Empty: quota alone limits |
 | `computer_use` | empty | Command prefix for a Mac's computer-use client, e.g. `ssh my-mac ~/.local/bin/cu`; `ticket` drives a native app with it, `scripts/cu-check` checks it. Contract: `<cmd> status` exits 0 when ready; `<cmd> run --app A --code JS` exits 3 when the app is refused. Empty: not used |
 | `quota_probe` | the probe shipped with `wave` | A command that answers `--provider <name>` with exit 0 (has quota), 1 (none) or 2 (no data). Callers always run `wave`'s `scripts/quota-probe`, which keeps the refusal marks and asks this command for the reading |

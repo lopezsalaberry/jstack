@@ -13,12 +13,12 @@ are not this review: neither runs the change.
 | **Break** | The change touches production data or migrations, payments, auth or credentials, concurrency, security, a production deploy, or a shared component or module that many screens or callers go through | tries to break it with a run; what it cannot prove is dropped |
 | **Verify** | The change is user-visible (screens, command output, API responses) and `verify_mode` is not `off` (`always` means every code change) | uses the delivered artifact as a user would, criterion by criterion |
 
-Everything else relies on the author's own proof (`ticket`). One round, one reviewer, and the reviewer starts no
-other agents. Nits never start a second round.
+Everything else relies on the author's proof (`ticket`). One round, one reviewer, and the reviewer starts no
+other agents. 
 
 **Who starts it.** When someone other than the author merges (an orchestrator, a wave's integrator), the review that
-counts is the one the integrator starts, after the worker reports ready, in a fresh session that gets only the issue,
-the criteria and the diff, never the author's account of it. A review the author started is the author's own check:
+counts is the one the integrator starts, after the worker reports ready, in a fresh session with only the issue,
+the criteria and the diff, never the author's account. A review the author started is the author's own check:
 keep it, it finds real defects cheaply, but it does not let the change merge.
 
 ## 1. Before you ask

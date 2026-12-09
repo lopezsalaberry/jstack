@@ -94,18 +94,17 @@ command, add a file or widen the change. Decide from the code and the ticket; do
 - A finding blocks only if you can show it: a failing run at this head, a bug a user would hit, a failed required
   check, documentation this PR made wrong. Reproduce it, make the smallest fix and keep the reproduction as a test.
 - It does not reproduce: drop it, with one line on what you ran. Style, naming and "might help" go under "Not in
-  this change". A problem the base already had does not block unless this PR reaches it.
+  this change"; a pre-existing problem does not block unless this PR reaches it.
 - A CI job that never ran a step is neither pass nor failure: say "CI did not run" and rest on your own run.
 
 **When it does not go green**, the number of tries is never the reason to stop; progress is. Each try is one
-sentence of hypothesis, the smallest change that tests it, and the failing check run again: keep it if the number
-of failures went down, revert it if not. The
+hypothesis, the smallest change that tests it, and the check again: keep it if failures go down, revert it if not. The
 same failure twice on the same idea means the idea is wrong: write it down, test it directly, change approach. A
 broken tool or sandbox gets fixed and does not count.
 
 Report `BLOCKED(env|task|decision)` only when three tries in a row moved nothing, the next step is
-irreversible or outside what you may do, you cannot prove the change, the goal is ambiguous in a way that changes
-the result, or another PR makes this one obsolete. Give the failing check, the ideas you tested and what is needed.
+irreversible or outside what you may do, you cannot prove the change, the goal's ambiguity changes
+the result, or another PR makes this obsolete. Give the failing check, the ideas you tested and what is needed.
 When a budget runs out instead (quota, rate limit, time, context), that is `WAITING`: push a WIP commit, write
 `RUNSTATE.md` (format in `jstack`) and name the condition that lets someone resume.
 
@@ -116,7 +115,7 @@ can check; three things stay yours: a high-risk or user-visible change that touc
 skill even when `check` skips the review line; a red CI job that never ran a step is explained next to the output; and the checklist is never edited
 to make a line pass.
 
-Merge the repo's way, through branch protection, never with `--admin`.
+Merge the repo's way, through branch protection, never `--admin`.
 Do not hold a green ticket for a batch. If the operator said to
 stop before merging, or the repo has one integrator, leave the PR open and green and report `READY_FOR_INTEGRATOR`
 with the PR and its head. After the merge remove the worktree and the branch (`git branch -D`; `-d` refuses after a

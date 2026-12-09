@@ -5,7 +5,7 @@ description: "One round by an agent that did not write the change. Break mode, f
 
 # Review
 
-An author checks what it meant to build. One round by someone else catches the rest. Green CI and a bot's approval
+An author checks what it meant to build. One round by someone else catches it. Green CI and a bot's approval
 are not this review: neither runs the change.
 
 | Mode | When | The reviewer |
@@ -13,7 +13,7 @@ are not this review: neither runs the change.
 | **Break** | The change touches production data or migrations, payments, auth or credentials, concurrency, security, a production deploy, or a shared component or module that many screens or callers go through | tries to break it with a run; what it cannot prove is dropped |
 | **Verify** | The change is user-visible (screens, command output, API responses) and `verify_mode` is not `off` (`always` means every code change) | uses the delivered artifact as a user would, criterion by criterion |
 
-Everything else relies on the author's proof (`ticket`). One round, one reviewer, and the reviewer starts no
+Everything else relies on the author (`ticket`). One round, one reviewer, and the reviewer starts no
 other agents. 
 
 **Who starts it.** When someone other than the author merges (an orchestrator, a wave's integrator), the review that

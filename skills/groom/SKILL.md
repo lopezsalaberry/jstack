@@ -5,14 +5,14 @@ description: "Clean and rank the project's backlog when the operator asks, then 
 
 # Groom
 
-Run by hand. Nothing here is scheduled. The unit is an outcome: something the user can do, that one action of theirs proves.
+Run by hand. The unit is an outcome: something the user can do, that one action of theirs proves.
 
 0. **Bet.** Find the product doc's current bet: who it is for, the job, how we will know it worked, what we will not do. None: draft two lines from the tickets and ask them.
 1. **Snapshot, then read all of it.** Write every open ticket in full to `.artifacts/groom/<date>/`, one file each, plus an index (id, status, priority, dates, title). Close dates too when the tracker has them; if not, say the share of closes cannot be measured. A list that truncates or pages is not the backlog: page on until the count matches the total. Run `scripts/git-evidence` for the commits that name each id, whether they are on the integration branch and the first tag. Read every ticket from the snapshot. A ticket not read gets no verdict: name it; so does one whose body ends cut ("truncated"): judge it by the code and say so. With over 80 tickets, split the reading among parallel readers and merge their lines.
 2. **One verdict per ticket, one line each:** KEEP, CANCEL, DELIVERED, SHIPPED, FOLD into another ticket, PARK
    until a date, or ESCALATE.
-   - CANCEL only with named evidence: a duplicate of an open ticket or a recorded decision
-   against it.
+   - CANCEL only with evidence you can name: a duplicate of an open ticket, or contradicted by a
+   recorded decision. Say which one.
    - DELIVERED is work already on the integration branch: its commit is an ancestor of it (`git-evidence` finds it and runs `git merge-base --is-ancestor`). Move it to review
      with the commit and PR in a comment, never to canceled: done follows `ticket`.
      A commit naming the ticket does not prove its criteria, and one that only names it in a branch or an archive does not prove it was built; say what you did not check.

@@ -79,8 +79,8 @@ Rebase onto the integration branch, check it has no PR yet, open a real PR, not 
 ```
 
 `scripts/publish <ticket> --pr <number> --not-shown "<what the proof does not cover>"` adds the `## Evidence` section (do not write that heading yourself):
-a Before / After table, one row per state, from the `before-` and `after-` files. A path under `.artifacts/` shows
-the reader nothing. The `Review:` line comes from `review`; leave it out when none ran. Claim
+a Before / After table, one row per state, from the `before-` and `after-` files. A `.artifacts/` path shows the
+reader nothing. The `Review:` line comes from `review`; leave it out when none ran. Claim
 nothing the checkout does not hold: no test you did not write, no run you did not do. Check the title and description for secrets.
 
 ## 5. Until it is green
@@ -98,7 +98,8 @@ command, add a file or widen the change. Decide from the code and the ticket; do
 - A CI job that never ran a step is neither pass nor failure: say "CI did not run" and rest on your own run.
 
 **When it does not go green**, the number of tries is never the reason to stop; progress is. Each try is one
-hypothesis, the smallest change that tests it, and the check again: keep it if failures go down, revert it if not. The
+sentence of hypothesis, the smallest change that tests it, and the failing check run again: keep it if the number
+of failures went down, revert it if not. The
 same failure twice on the same idea means the idea is wrong: write it down, test it directly, change approach. A
 broken tool or sandbox gets fixed and does not count.
 
@@ -111,11 +112,11 @@ When a budget runs out instead (quota, rate limit, time, context), that is `WAIT
 ## 6. Gate and merge
 
 `scripts/check <ticket> --pr <number>` must print no `FAIL`. Paste its output under Tests. It is what a command
-can check; three things stay yours: a high-risk or user-visible change that touches no UI file needs the `review`
+checks; three things stay yours: a high-risk or user-visible change that touches no UI file needs the `review`
 skill even when `check` skips the review line; a red CI job that never ran a step is explained next to the output; and the checklist is never edited
 to make a line pass.
 
-Merge the repo's way, through branch protection, never `--admin`.
+Merge the repo's way, through branch protection, never with `--admin`.
 Do not hold a green ticket for a batch. If the operator said to
 stop before merging, or the repo has one integrator, leave the PR open and green and report `READY_FOR_INTEGRATOR`
 with the PR and its head. After the merge remove the worktree and the branch (`git branch -D`; `-d` refuses after a

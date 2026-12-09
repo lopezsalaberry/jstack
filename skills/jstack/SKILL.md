@@ -7,14 +7,13 @@ description: "Reference for the settings, harness actions, status words and RUNS
 
 Five skills: `ticket` (one change, from the first edit to the merged PR), `review` (one round by someone who did not
 write it), `wave` (several tickets at once, and what is next), `groom` (the backlog, by hand) and this reference.
-Requires `git`, `gh` (authenticated) and `python3`; `scripts/doctor` names what is missing.
+Requires `git`, `gh` and `python3`; `scripts/doctor` names what is missing.
 
 ## The rules card
 
 The rules every session follows are one short block, the card at the top of `templates/AGENTS.md`, kept in a file the
 harness always loads. `./install.sh --card <file>`
-writes it, and replaces an older one, in a repo's `AGENTS.md` or in the file your harness loads for every repo. `doctor` says when
-no such file has the current card.
+writes it, and replaces an older one, in a repo's `AGENTS.md` or in the file your harness loads for every repo.
 
 ## Settings
 
@@ -27,7 +26,7 @@ environment `JSTACK_<KEY>`, then the repo, then the operator's file, then the de
 |---|---|---|
 | `remote` | `origin` | The remote that holds the integration branch and the pull requests. A fork names its own remote here; `check` and `publish` point `gh` at it |
 | `integration_branch` | the remote's default branch | Where green tickets merge |
-| `ui_paths` | empty | Comma list of globs (`src/ui/**, **/*.css`) that mark a change as UI; a glob that starts with `!` takes files back out (`src/**, !src/lib/**`). Empty: the design gate is off |
+| `ui_paths` | empty | Globs (`src/ui/**, **/*.css`) that mark a change as UI; a leading `!` takes files back out. Empty: design gate off |
 | `design_tokens` | `design/tokens.json` | The design system's tokens, which the shipped token-lint checks against |
 | `design_check` | empty | Command that must exit 0 on a UI change, run from the repo root. Empty: the shipped token-lint |
 | `local_check` | empty | Command `check` runs on every change from the repo root; must exit 0. For what remote CI cannot run. Empty: off |
@@ -36,7 +35,7 @@ environment `JSTACK_<KEY>`, then the repo, then the operator's file, then the de
 | `publish` | `auto` | Who publishes a green ticket: `auto` you once gates pass; `card` one card to the operator, then go on; `never` stop at merge. Night work never publishes |
 | `routing` | strongest for bug fixes, data, parsers, auth, concurrency and UI; fast for mechanical, docs and small features | Free text the orchestrator reads when it picks a model for a ticket: what to prefer for which kind of work. A suggestion, not a rule. `routing:` with nothing after it turns the default off |
 | `max_parallel` | empty | Cap on workers at once. Empty: quota alone limits |
-| `computer_use` | empty | Command prefix for a Mac's computer-use client, e.g. `ssh my-mac ~/.local/bin/cu`; `ticket` drives a native app with it, `scripts/cu-check` checks it. Contract: `<cmd> status` exits 0 when ready; `<cmd> run --app A --code JS` exits 3 when the app is refused. Empty: not used |
+| `computer_use` | empty | Prefix for a Mac's computer-use client, e.g. `ssh my-mac ~/.local/bin/cu`; `ticket` drives native apps with it, `scripts/cu-check` checks it. `<cmd> status` exits 0 when ready; `<cmd> run` exits 3 when refused. Empty: not used |
 | `quota_probe` | the probe shipped with `wave` | A command that answers `--provider <name>` with exit 0 (has quota), 1 (none) or 2 (no data). Callers always run `wave`'s `scripts/quota-probe`, which keeps the refusal marks and asks this command for the reading |
 
 ## Actions

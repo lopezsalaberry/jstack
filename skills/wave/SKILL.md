@@ -59,8 +59,8 @@ Yours to do, never a worker's.
    the criteria and the diff, even when the worker's own review approved it: theirs does not count for the merge.
    For `INTEGRATED`, confirm the merge commit is on the integration branch. Write down what nobody verified.
 3. **Decide each one.** Send it back to a fresh worker with the failing line of `check` (a ticket sent back twice
-   goes into the question instead), leave it ready with the reason, or offer to merge it. Merging what a worker
-   left ready is the operator's call unless they already said to merge green tickets. Never merge what you could not validate.
+   goes into the question instead), leave it ready with the reason, or merge it. Merge what you validated
+   without asking. Never merge what you could not validate.
 4. **Build once.** Run the full build on `origin/<integration branch>` and report it. A red build does not undo a
    merge.
 5. **Recap, then recommend.** First line: what changed for the user, or what the operator must decide. At most
@@ -68,7 +68,7 @@ Yours to do, never a worker's.
    Then ONE recommendation and up to two alternatives, each with what changes for the user, why now, and its risk.
    Every decision the operator owes goes in ONE question, the recommended option first, in their language, asked
    with the harness's question tool. Never "nothing to do, what do you want?".
-6. **Record after the answer.** Merge only the PRs the yes names, while their head is the one it named. In the
+6. **Record after the answer.** Merge only a PR whose head is the one you validated. In the
    tracker: one comment per ticket with the verdict, the PR and the proof; closing follows `ticket`; a follow-up ticket for each risk a worker declared out of scope. A decision
    the operator gave goes to the project's product doc, the one place decisions live. Remove the worktrees and
    branches you created.

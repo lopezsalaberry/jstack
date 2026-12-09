@@ -164,18 +164,18 @@ def test_a_wave_is_validated_before_anything_is_recommended_and_the_operator_is_
             "A high-risk or user-visible change gets `review` started by you, a fresh session with only the issue, the criteria and the diff",
                 "theirs does not count for the merge.", "Write down what nobody verified."),
         3: ("a ticket sent back twice goes into the question instead", "Never merge what you could not validate.",
-            "Merging what a worker left ready is the operator's call unless they already said to merge green tickets."),
+            "Merge what you validated without asking"),
         4: ("A red build does not undo a merge.",),
         5: ("ONE recommendation and up to two alternatives", "Every decision the operator owes goes in ONE question, the recommended option first",
             'Never "nothing to do, what do you want?".', "No hashes."),
-        6: ("Merge only the PRs the yes names, while their head is the one it named.", "closing follows `ticket`",
+        6: ("Merge only a PR whose head is the one you validated.", "closing follows `ticket`",
             "goes to the project's product doc, the one place decisions live."),
     }
     for step, phrases in pins.items():
         for phrase in phrases:
             assert phrase in steps[step], f"step {step} lost: {phrase}"
     assert "Yours to do, never a worker's." in flat(body)
-    assert not re.search(r"(?i)\bmerge (it|them|the PR)s? (now|first)", flat(body)), "there is no merge before the question"
+    assert not re.search(r"(?i)\bmerge (it|them|the PR)s? (now|first)", flat(body)), "a validated PR merges, it is not offered"
 
 
 def test_groom_never_sends_delivered_work_to_canceled():

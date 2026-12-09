@@ -7,11 +7,11 @@ description: "Take one ticket from the first edit to a merged pull request: its 
 
 One ticket, one branch, one pull request. The scripts named here are in this skill's `scripts/` folder.
 
-**Watched or full send.** When the operator is in the thread, ask what you need and let them say when to merge.
-"Full send" means nobody is watching: you own the work up to the merged PR, you may merge when the gate is green,
-force-push this PR's own branch with `--force-with-lease`, and use whatever test method the proof needs (browser,
-simulator, dev server, screenshots) even if a project file says to ask first. Never production, data deletion or
-anything outside the repo.
+**Green means go.** When `check` prints no `FAIL` and any review it needs is in, merge the repo's way and
+take its next step (release, publish), unasked. Ask only before the irreversible: deleting or rewriting data, production credentials or auth, widening access, rewriting shared history.
+"Full send" means nobody is watching: you may force-push this PR's own branch with `--force-with-lease` and use
+any test method the proof needs even if a project file says to ask
+first. Never touch anything outside the repo.
 
 ## 1. Start
 

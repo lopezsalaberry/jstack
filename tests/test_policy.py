@@ -102,7 +102,7 @@ def test_a_silent_start_is_a_refusal_and_a_reviewer_is_probed_before_it_starts()
     """2026-11-07: a review started on an account in a quota cooldown produced nothing for seven hours. 2026-11-08: 8 of 8
     reviewers started on a provider with no quota had no probe call before them."""
     review = read("skills/review/SKILL.md")
-    for needle in ("**Probe, then start.**", "`scripts/quota-probe --provider <provider>`", "Exit 1: skip it.",
+    for needle in ("**Probe, then start.**", "`scripts/reviewer-pick`", "probes each entry with `quota-probe`",
                    "A list of models says what can start, not what has quota.", "Do not end your turn.",
                    "shows nothing in 2 minutes", "`scripts/quota-probe --mark-exhausted <provider>`", "`--until <date>`",
                    "take the next candidate at once"):

@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""reviewer-pick: say which provider and model starts the review, from `reviewer_models` and the refusal marks.
+
+  reviewer-pick [--repo PATH]
+
+Walks `reviewer_models` (see `jstack`) in order and runs `quota-probe --provider <name>` for each entry. Prints one
+line per entry that can start: `<providerInstanceId> <model>`, the first line being the pick; the harness's start
+action takes exactly those two words. An entry is `provider:model`, a bare `provider` (prints `<provider> any`: pick
+a model of it other than the author's) or `auto` (prints `auto any`: whatever the harness can start). The names
+the operator writes map to the ids the harness uses: `claude` is `claudeAgent`.
+
+Exit 0 when at least one line was printed, 1 when every entry is out of quota (the review is WAITING).
+The orchestrator never chooses the reviewer by hand: this script is the one place that order is read.
+"""
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SETTINGS = HERE.parents[1] / "jstack" / "scripts" / "jstack-settings"
+PROBE = HERE / "quota-probe"
+INSTANCE = {"claude": "claudeAgent"}      # the operator's word -> the harness's provider instance id
+PROBE_NAME = {"claudeAgent": "claude"}    # and back, for quota-probe, whose names are the operator's
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    args = ap.parse_args()
+    out = subprocess.run([sys.executable, str(SETTINGS), "--repo", args.repo, "reviewer_models"],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        print(out.stderr.strip() or "reviewer-pick: could not read reviewer_models", file=sys.stderr)
+        return 64
+    picks = []
+    for entry in (e.strip() for e in out.stdout.strip().split(",")):
+        if not entry:
+            continue
+        if entry == "auto":
+            picks.append("auto any")
+            continue
+        provider, _, model = entry.partition(":")
+        instance = INSTANCE.get(provider, provider)
+        probe = subprocess.run([sys.executable, str(PROBE), "--provider", PROBE_NAME.get(instance, instance)],
+                               capture_output=True, text=True)
+        if probe.returncode == 1:
+            print(f"reviewer-pick: skipped {entry} (quota-probe says out; see its marks)", file=sys.stderr)
+            continue                      # out of quota: the next entry, never a question
+        picks.append(f"{instance} {model or 'any'}")
+    if not picks:
+        print("reviewer-pick: every entry of reviewer_models is out of quota", file=sys.stderr)
+        return 1
+    print("\n".join(picks))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

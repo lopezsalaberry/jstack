@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "skills/jstack/scripts/jstack-settings"
 DOCTOR = ROOT / "skills/jstack/scripts/doctor"
 PROBE = ROOT / "skills/wave/scripts/quota-probe"
+PICK = ROOT / "skills/wave/scripts/reviewer-pick"
 WAVE = ROOT / "skills/wave/scripts/wave-status"
 PRWAIT = ROOT / "skills/ticket/scripts/pr-wait"
 PROOFVALID = ROOT / "skills/ticket/scripts/proof-valid"
@@ -1366,3 +1367,23 @@ def test_release_tickets_lists_the_tickets_of_a_release_and_ignores_look_alikes(
     assert run([tool, "v1", "main", "--repo", r]).returncode == 64
     assert run([tool, "v1", "main", "--keys", "lo ud", "--repo", r]).returncode == 64
     assert run([tool, "nope", "main", "--keys", "LOUD", "--repo", r]).returncode == 2
+
+
+def test_reviewer_pick_walks_the_operators_order_and_skips_what_quota_says_is_out(tmp_path):
+    """2026-12-09: SoundHouse and Loudly reviewed with a fresh Opus while Cursor had quota, because each orchestrator
+    read the order as prose. One script reads it, so the choice is the same everywhere and needs no copy in a ficha."""
+    user = tmp_path / "mine.txt"
+    user.write_text("reviewer_models: cursor:grok-4.7, claude:claude-opus-5-5, antigravity, auto\n")
+    marks = tmp_path / "marks.txt"
+    r = repo(tmp_path)
+    env = {"JSTACK_USER_SETTINGS": str(user), "JSTACK_QUOTA_MARKS": str(marks), "JSTACK_QUOTA_SOURCE": str(tmp_path / "none")}
+    got = run([PICK, "--repo", r], cwd=tmp_path, env=env)
+    assert got.returncode == 0
+    assert got.stdout.splitlines() == ["cursor grok-4.7", "claudeAgent claude-opus-5-5", "antigravity any", "auto any"]
+    marks.write_text(f"cursor {int(time.time()) + 3600} refused\n")          # Cursor refused: the next one is the pick
+    got = run([PICK, "--repo", r], cwd=tmp_path, env=env)
+    assert got.stdout.splitlines()[0] == "claudeAgent claude-opus-5-5"
+    assert "skipped cursor:grok-4.7" in got.stderr
+    user.write_text("reviewer_models: cursor:grok-4.7\n")
+    got = run([PICK, "--repo", r], cwd=tmp_path, env=env)                       # nothing can start: WAITING, exit 1
+    assert got.returncode == 1 and got.stdout == ""

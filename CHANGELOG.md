@@ -4,6 +4,12 @@ Format follows Keep a Changelog. Versions are tagged `vX.Y.Z`; install a tag, no
 
 ## Unreleased
 
+### Added
+- `wave/scripts/reviewer-pick`: reads `reviewer_models` and the quota marks and prints `<providerInstanceId> <model>` for each
+  entry that can start, best first. `review` step 2 now says to start the first line as printed. Seen 2026-12-09: SoundHouse and
+  Loudly reviewed with a fresh Opus while Cursor had quota, because each orchestrator read the order as prose and nothing in code
+  applied it. The order lives in the operator's settings only; a ficha, a brief or a repo does not copy it.
+
 ### Changed
 - `publish` also prints a Thread block (stderr): the same table with absolute paths, the files copied to `~/.local/share/jstack/evidence/<ticket>`
   (`JSTACK_EVIDENCE_DIR`). The PR's `github.com/.../blob/...?raw=true` links are a 404 for anyone not logged in to GitHub

@@ -28,15 +28,13 @@ tree. Run the ticket's own checks first: do not send code that fails them.
 
 ## 2. Pick the reviewer
 
-The reviewer must never be why a change is stuck. Walk `reviewer_models` (see `jstack`) in order. An entry is
-`provider:model`, a bare `provider` (a model of another family than the author's) or `auto` (anything the harness
-can start, other families first). Never the author's own session. When only the author's provider answers, take
-another model of it before the author's own model, and the cheaper of two that are equally independent: a review
-needs a different pair of eyes, not the strongest model.
+The reviewer must never be why a change is stuck. Never the author's own session. Run the `wave` skill's
+`scripts/reviewer-pick`: it walks `reviewer_models` (see `jstack`), probes each entry with `quota-probe`, and prints
+`<providerInstanceId> <model>` for each that can start, best first. Copy that order into no brief, ficha or note. `any`: you name the model (another family for a bare provider). When only the author's provider answers, take another model of it before the author's own
+model, and the cheaper of two that are equally independent: a review needs different eyes, not the strongest model.
 
-1. **Probe, then start.** For each candidate run the `wave` skill's `scripts/quota-probe --provider <provider>`.
-   Exit 1: skip it. A mark over a day ahead is a report: start once anyway; if it answers, `--clear` it. Exit 0 or 2: start it, naming its model and effort. A list of models says what can start, not
-   what has quota.
+1. **Probe, then start.** Start the first line exactly as printed, naming its effort. An entry skipped for a mark over a
+   day ahead is a report: start it once anyway; if it answers, `--clear` it. A list of models says what can start, not what has quota.
 2. **Two minutes.** Do not end your turn. If it refuses or shows nothing in 2 minutes, stop it. Silence, or an error
    naming quota, rate limit or authentication: run `scripts/quota-probe --mark-exhausted <provider>` (add
    `--until <date>` and `--reason` when the refusal names its end) and take the next candidate at once.

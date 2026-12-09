@@ -191,8 +191,9 @@ def main(argv: list[str]) -> int:
     else:
         started = time.monotonic()
         try:
-            done = subprocess.run(local, shell=True, cwd=root, capture_output=True, text=True)
-            ok, output = done.returncode == 0, done.stdout + done.stderr
+            # One stream, in the order it was written: the last lines are the suite's summary, not a stray warning.
+            done = subprocess.run(local, shell=True, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            ok, output = done.returncode == 0, done.stdout
         except OSError as error:
             ok, output = False, f"cannot run `local_check`: {error}"
         log = checklist.parent / "local-check.txt" if checklist else None

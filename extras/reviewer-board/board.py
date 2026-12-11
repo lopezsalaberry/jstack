@@ -12,6 +12,7 @@ only when it comes from this page's own origin, and asks for an explicit confirm
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -227,7 +228,9 @@ def summarize_hub(data) -> list[dict]:
         cooldowns = [{"model": str(c.get("model_key") or ""), "scope": str(c.get("scope") or ""),
                       "reason": str(c.get("reason") or ""), "remaining": int(c.get("remaining_seconds") or 0)}
                      for c in item.get("cooldowns") or [] if isinstance(c, dict) and int(c.get("remaining_seconds") or 0) > 0]
+        prio = item.get("priority")
         rows.append({"provider": str(item.get("provider") or item.get("type") or "?"),
+                     "priority": prio if isinstance(prio, int) else None,
                      "unavailable": bool(item.get("unavailable") or item.get("disabled")),
                      "usage": usage, "cooldowns": cooldowns})
     return rows
@@ -323,10 +326,127 @@ def build_board(repo: str = ".", now: float | None = None) -> dict:
     pick_row = next((r for r in rows if r["entry"] == chosen), None) if chosen else None
     settings_path = str(Path(os.environ.get("JSTACK_USER_SETTINGS") or Path.home() / ".config" / "jstack" / "settings"))
     return {"generated_at": now, "pick": picks[0] if picks else None, "picks": picks, "error": error,
-            "today": pick_row["name"] if pick_row else None, "rows": rows,
+            "today": pick_row["name"] if pick_row else None, "rows": rows, "roles": role_board(hub, now),
             "source": where, "editable": where in ("user", "default"), "expect": raw,
             "settings_path": settings_path,
             "hub": {"ok": hub["ok"], "reason": hub["reason"], "accounts": len(hub["accounts"])}}
+
+
+# ---------------------------------------------------------------------------
+# Roles del Hub («Trabajo diario», solo lectura + prueba). La fuente es el bloque
+# YAML de modelos.md y la biblioteca es el generador de la etapa 1
+# (scripts/hub-alias/hub_alias.py en la rama claude/hub-alias-generator de base);
+# acá se importa sin copiar su lógica de generación ni de escritura.
+# ---------------------------------------------------------------------------
+
+GENERATOR = Path.home() / "base/.worktrees/hub-alias-generator/scripts/hub-alias/hub_alias.py"
+MODELOS = Path(os.environ.get("REVIEWER_BOARD_MODELOS") or Path.home() / "base/references/modelos.md")
+ROLE_ORDER_LABELS = {"claude": "Claude 10/9", "antigravity": "Antigravity 8", "codex": "Codex 6",
+                     "xai": "xAI 4", "openrouter": "OpenRouter 1"}
+
+
+def _load_generator():
+    try:
+        spec = importlib.util.spec_from_file_location("hub_alias_gen", GENERATOR)
+        if not spec or not spec.loader:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+def role_board(hub: dict, now: float | None = None) -> dict:
+    """Roles, cadena por rol, salud en una palabra y predicción. Nunca inventa:
+    sin fuente legible o sin Hub, cada dato dice «sin dato»."""
+    now = time.time() if now is None else now
+    gen = _load_generator()
+    if gen is None:
+        return {"ok": False, "reason": "generador", "strip": "", "roles": []}
+    try:
+        source = gen.load_source(MODELOS)
+    except Exception:
+        return {"ok": False, "reason": "fuente", "strip": "", "roles": []}
+    order = [p["provider"] for p in source["provider_order"]]
+    strip = " → ".join(ROLE_ORDER_LABELS.get(p, p) for p in order)
+    accounts = hub.get("accounts") or []
+    roles = []
+    for role, models in source["roles"].items():
+        chain, predicted = [], None
+        for prov in order:
+            model = models.get(prov)
+            if model is None:
+                continue
+            if prov == "openrouter":
+                health = "Sin dato"
+            elif not hub.get("ok"):
+                health = "Sin dato"
+            else:
+                mine = [a for a in accounts if a["provider"] == prov]
+                if not mine:
+                    health = "Sin dato"
+                elif all(a["unavailable"] or any(c["scope"] == "model" and same_model(c["model"], model)
+                                                 for c in a["cooldowns"]) for a in mine):
+                    health = "EN PAUSA"
+                else:
+                    health = "OK"
+            viable = health == "OK" or (prov == "openrouter" and hub.get("ok"))
+            step = {"provider": prov, "model": model, "health": health}
+            if viable and predicted is None:
+                step["predicted"] = True
+                predicted = step
+            chain.append(step)
+        roles.append({"role": role, "chain": chain,
+                      "predicted_model": predicted["model"] if predicted else None,
+                      "predicted_provider": predicted["provider"] if predicted else None})
+    return {"ok": True, "reason": "", "strip": strip, "roles": roles, "hub_ok": bool(hub.get("ok"))}
+
+
+RENAME_HINTS = (("gemini-4-neon-high", "gemini-4-neon"), ("grok-4.7", "grok-4.7-build"))
+
+
+def probe_words(role: str, expected: str | None, answered: str) -> dict:
+    """Esperado vs respondió, sin pintar error lo que es un renombre conocido
+    ni lo que el Hub disfraza (openrouter con force-mapping)."""
+    if not answered or answered.startswith("HTTP ") or answered.startswith("(sin"):
+        return {"role": role, "expected": expected, "answered": answered, "verdict": "error",
+                "text": "No respondió ningún modelo."}
+    if expected and answered == expected:
+        return {"role": role, "expected": expected, "answered": answered, "verdict": "ok",
+                "text": f"Respondió {answered}."}
+    if answered == role:
+        return {"role": role, "expected": expected, "answered": answered, "verdict": "rename",
+                "text": f"Respondió el nombre del rol; el Hub disfraza la respuesta (esperado: {expected})."}
+    for want, got in RENAME_HINTS:
+        if expected == want and answered == got:
+            return {"role": role, "expected": expected, "answered": answered, "verdict": "rename",
+                    "text": f"Respondió {answered}, el nombre con el que el Hub sirve {want}."}
+    return {"role": role, "expected": expected, "answered": answered, "verdict": "other",
+            "text": f"Respondió otro modelo: {answered} (esperado: {expected})."}
+
+
+def probe_role_board(role: str) -> dict:
+    """Un pedido mínimo real al Hub para un rol conocido; sin clave no inventa."""
+    gen = _load_generator()
+    if gen is None:
+        raise ValueError("No pude cargar el generador de alias.")
+    try:
+        source = gen.load_source(MODELOS)
+        _text, cfg = gen._read_live()
+    except Exception:
+        raise ValueError("No pude leer la fuente de roles ni la config del Hub.")
+    if role not in source["roles"]:
+        raise ValueError("Ese rol no existe.")
+    client_key = gen._client_key(cfg)
+    if not client_key:
+        raise ValueError("No encontré la clave de acceso del Hub; no probé nada.")
+    roles_data = role_board(hub_report())
+    card = next((r for r in roles_data["roles"] if r["role"] == role), None)
+    predicted = (card or {}).get("predicted_model")
+    _ok, answered = gen.probe_role(role, client_key)
+    expected = predicted or answered
+    return probe_words(role, expected, answered)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -367,6 +487,21 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def do_POST(self):
+        if self.path == "/api/roles/probe":
+            if not self._own_origin():
+                return self._json(403, {"error": "Este pedido no viene de la pantalla de la mesa."})
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 20000)) or b"{}")
+                role = body["role"]
+                if not isinstance(role, str):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                return self._json(400, {"error": "El pedido no tiene la forma esperada."})
+            try:
+                self._json(200, probe_role_board(role))
+            except ValueError as err:
+                self._json(422, {"error": str(err)})
+            return
         if self.path not in ("/api/reviewers/preview", "/api/reviewers/save"):
             return self._json(404, {"error": "no existe"})
         if not self._own_origin():

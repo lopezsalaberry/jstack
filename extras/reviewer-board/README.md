@@ -6,7 +6,20 @@ reorder and set the level of the Hub entries and save it.
     python3 extras/reviewer-board/board.py            # http://127.0.0.1:8765/ and /api/board.json
     python3 extras/reviewer-board/board.py --port 9000 --repo /path/to/repo
 
-Standard library only. It binds to 127.0.0.1.
+Standard library only (the roles section also needs PyYAML, through the stage-1 generator). It binds to 127.0.0.1.
+
+## Daily work roles (stage 3, read-only + probe)
+
+Below the reviewer list, «Trabajo diario» shows the readout of the Hub roles (`rol-codigo`, `rol-sully`, `rol-ui`,
+`rol-orquestador`, `rol-revision`): the fixed global order strip, one card per role with its provider → model chain,
+one-word health (OK / EN PAUSA / Sin dato) and «respondería hoy». The source is the YAML block in
+`references/modelos.md`, read through the stage-1 generator (`scripts/hub-alias/hub_alias.py`, branch
+`claude/hub-alias-generator` of base) imported as a library — no copy of its logic. Health comes from
+`GET /v0/management/auth-files` (cached like the rest); openrouter is a key group and always says «Sin dato».
+«Probar» sends one minimal real request per role and shows esperado vs respondió from the response `model`:
+known renames (antigravity, xai) and the openrouter force-mapping disguise are «renombre», never a painted error.
+There is no save button for roles yet; edits are stage 4. The demo on port 8791 keeps pointing at the copy
+`~/.cache/reviewer-board-demo/settings`.
 
 ## Changing the order and the level (stage 2)
 

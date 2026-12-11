@@ -56,6 +56,26 @@ button:disabled{opacity:.45;cursor:default}
 .note{font-size:.78rem;color:var(--muted);margin:0}
 .msg{font-size:.9rem}.msg.bad{color:var(--bad)}
 .foot{font-size:.78rem;color:var(--muted);margin:0;overflow-wrap:anywhere}
+h2{font-size:1.05rem;margin:0}
+.strip{font-size:.9rem;color:var(--muted)}
+.roles{display:flex;flex-direction:column;gap:10px}
+.role{border-top:1px solid var(--line);padding:10px 2px 2px}
+.role:first-child{border-top:0;padding-top:2px}
+.rolehead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rolehead strong{font-family:var(--display)}
+.rolehead .probe{margin-left:auto}
+.chain{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.step{border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:0}
+.step .p{display:block;font-size:.78rem;color:var(--muted)}
+.step .m{display:block;font-weight:600;overflow-wrap:anywhere}
+.step .s{display:block;font-size:.8rem;margin-top:2px}
+.step.ok .s{color:var(--ok)}.step.paused .s{color:var(--bad)}.step.unknown .s{color:var(--muted)}
+.step .pred{display:block;font-size:.8rem;color:var(--accent);font-weight:600;margin-top:2px}
+.step.arrow{align-self:center;border:0;padding:0;color:var(--off)}
+.predictedline{font-size:.9rem;margin-top:8px}
+.probeout{font-size:.9rem;margin-top:6px;overflow-wrap:anywhere}
+.probeout.ok{color:var(--ok)}.probeout.rename{color:var(--warn)}.probeout.other{color:var(--ink)}.probeout.error{color:var(--bad)}
+@media(max-width:480px){.chain{flex-direction:column}.step.arrow{transform:rotate(90deg)}}
 @media(max-width:480px){
   .row{grid-template-columns:14px 18px minmax(0,1fr) auto;grid-template-areas:"grip pos who arrows" "grip pos status arrows" ". . seg seg"}
   .grip{grid-area:grip}.pos{grid-area:pos}.who{grid-area:who}.arrows{grid-area:arrows}
@@ -72,6 +92,7 @@ button:disabled{opacity:.45;cursor:default}
   <div class="panel"><ul class="list" id="list" aria-label="Orden de revisores"></ul></div>
   <div id="editbar"></div>
   <div class="msg" id="msg" role="status"></div>
+  <div id="roles"></div>
   <p class="foot" id="foot"></p>
 </div>
 <script>
@@ -171,6 +192,56 @@ button:disabled{opacity:.45;cursor:default}
     });
     document.getElementById("foot").textContent=d.settings_path||"";
     renderBar();
+    renderRoles();
+  }
+  var probeOut={};
+  function healthCls(h){return h==="OK"?"ok":(h==="EN PAUSA"?"paused":"unknown")}
+  function renderRoles(){
+    var box=document.getElementById("roles");box.textContent="";
+    var r=data&&data.roles;
+    var panel=el("div","panel");
+    panel.appendChild(el("h2","","Trabajo diario"));
+    if(!r||!r.ok){
+      panel.appendChild(el("p","strip","Sin dato del Hub: no pude leer los roles. Los revisores de arriba no cambian."));
+      box.appendChild(panel);return;
+    }
+    panel.appendChild(el("p","strip",r.strip+" · Este orden es del Hub y es igual para todos los roles"));
+    if(!r.hub_ok)panel.appendChild(el("p","note","Sin dato del Hub ahora: la salud y la predicción no se inventan."));
+    var list=el("div","roles");
+    r.roles.forEach(function(card){
+      var c=el("div","role");
+      var head=el("div","rolehead");
+      head.appendChild(el("strong","",card.role));
+      var b=el("button","act probe","Probar");b.type="button";b.dataset.role=card.role;
+      b.setAttribute("aria-label","Probar "+card.role);
+      b.onclick=function(){probe(card.role,b)};
+      head.appendChild(b);c.appendChild(head);
+      var chain=el("div","chain");
+      card.chain.forEach(function(s,i){
+        if(i>0)chain.appendChild(el("span","step arrow","→"));
+        var st=el("div","step "+healthCls(s.health));
+        st.appendChild(el("span","p",s.provider));
+        st.appendChild(el("span","m","",));
+        st.lastChild.textContent=s.model;
+        st.appendChild(el("span","s",s.health));
+        if(s.predicted)st.appendChild(el("span","pred","respondería hoy"));
+        chain.appendChild(st);
+      });
+      c.appendChild(chain);
+      c.appendChild(el("p","predictedline",card.predicted_model?("respondería hoy: "+card.predicted_model+" · "+card.predicted_provider):"respondería hoy: sin dato"));
+      if(probeOut[card.role])c.appendChild(el("p","probeout "+probeOut[card.role].verdict,probeOut[card.role].text));
+      list.appendChild(c);
+    });
+    panel.appendChild(list);
+    box.appendChild(panel);
+  }
+  function probe(role,btn){
+    btn.disabled=true;btn.textContent="Probando…";
+    post("/api/roles/probe",{role:role}).then(function(r){
+      probeOut[role]=r;renderRoles();
+    }).catch(function(e){
+      probeOut[role]={verdict:"error",text:e.message};renderRoles();
+    });
   }
   function listOf(title,items,tag){var box=el("div");box.appendChild(el("strong","",title));var l=el(tag);items.forEach(function(t){l.appendChild(el("li","",t))});box.appendChild(l);return box}
   function renderBar(){

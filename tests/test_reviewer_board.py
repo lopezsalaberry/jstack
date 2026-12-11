@@ -1,4 +1,4 @@
-"""The reviewer board only reads: order and pick from reviewer-pick, skips from quota marks, the Hub by its own words."""
+"""The reviewer board reads (writes are in test_reviewer_board_edit.py): order and pick from reviewer-pick, skips from quota marks, the Hub by its own words."""
 import importlib.util
 import json
 import threading
@@ -158,7 +158,10 @@ def test_the_service_serves_the_page_and_json_on_loopback_and_refuses_writes(wor
         data = json.loads(urllib.request.urlopen(base + "/api/board.json").read())
         assert data["rows"][0]["state"] == "chosen"
         with pytest.raises(urllib.error.HTTPError) as err:
-            urllib.request.urlopen(urllib.request.Request(base + "/api/board.json", data=b"{}", method="POST"))
+            urllib.request.urlopen(urllib.request.Request(base + "/api/board.json", data=b"{}", method="PUT"))
         assert err.value.code == 405
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(urllib.request.Request(base + "/api/board.json", data=b"{}", method="POST"))
+        assert err.value.code == 404
     finally:
         server.shutdown()

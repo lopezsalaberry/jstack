@@ -1,8 +1,10 @@
 # Example only: copy to ~/.config/systemd/user/reviewer-board.service, fix the path, then
 #   systemctl --user daemon-reload && systemctl --user enable --now reviewer-board
-# It only reads. It listens on 127.0.0.1:8765 and nothing else.
+# It listens on 127.0.0.1:8765 and nothing else. It reads and, after an explicit confirmation on the page, writes the
+# `reviewer_models:` line of ~/.config/jstack/settings (dated backup first).
+# The Hub management key comes from ~/.cli-proxy-api/management.key (the official source, mode 600). Do not add it here.
 [Unit]
-Description=jstack reviewer board (read only)
+Description=jstack reviewer board
 
 [Service]
 ExecStart=/usr/bin/python3 %h/path/to/jstack/extras/reviewer-board/board.py --port 8765

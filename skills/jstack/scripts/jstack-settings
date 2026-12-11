@@ -2,6 +2,11 @@
 """jstack-settings: print the resolved jstack settings for a repo.
 
   jstack-settings [--repo PATH] [--json] [KEY]
+  jstack-settings KEY --source [--repo PATH]       which layer wins: env, repo, user or default
+  jstack-settings reviewer_models --set VALUE [--expect VALUE] [--dry-run]
+
+`--set` is the only writer: it changes the one `reviewer_models:` line of the operator's own file, after a dated
+backup (`<file>.bak-YYYYMMDD-HHMMSS`), and leaves every other line as it was. It refuses an invalid list.
 
 Precedence: environment JSTACK_<KEY>, then the `## jstack settings` block of the repo's AGENTS.md
 (`key: value` lines), then the operator's own file (the same lines, for every repo on the machine:
@@ -14,8 +19,11 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parents[2]
@@ -68,6 +76,64 @@ def user_values(env) -> dict[str, str]:
     return pairs(path.read_text().splitlines()) if path.is_file() else {}
 
 
+def user_path(env) -> Path:
+    return Path(env.get("JSTACK_USER_SETTINGS") or Path.home() / ".config" / "jstack" / "settings")
+
+
+ENTRY = re.compile(r"^[a-z][a-z0-9_-]*(:[A-Za-z0-9._/:-]+(\((low|medium|high)\))?)?$")
+
+
+def check_reviewers(value: str) -> list[str]:
+    """The entries of a `reviewer_models` value, or ValueError saying in plain words what is wrong with it."""
+    entries = [e.strip() for e in value.split(",")]
+    if not value.strip() or "" in entries:
+        raise ValueError("La lista de revisores está vacía o tiene una coma de más.")
+    for number, entry in enumerate(entries, 1):
+        if entry == "auto":
+            if number != len(entries):
+                raise ValueError("«auto» tiene que ir al final: es la red de seguridad.")
+        elif not ENTRY.match(entry):
+            raise ValueError(f"«{entry}» no es válido. Tiene que ser proveedor:modelo, un proveedor solo, o auto; "
+                             "y el nivel, si lo hay, solo (low), (medium) o (high).")
+    if len(set(entries)) != len(entries):
+        raise ValueError("Hay un revisor repetido.")
+    return entries
+
+
+def set_reviewers(value: str, env, expect: str | None = None, dry_run: bool = False) -> dict:
+    """Write `reviewer_models: value` into the operator's file. Only that line changes; a dated copy comes first."""
+    entries = check_reviewers(value)
+    path = user_path(env)
+    text = path.read_text() if path.is_file() else ""
+    lines = text.splitlines(keepends=True)
+    found = [i for i, line in enumerate(lines) if re.match(r"^reviewer_models:", line)]
+    before = pairs(lines).get("reviewer_models")
+    if expect is not None and (before or "") != expect:
+        raise ValueError("El archivo cambió mientras mirabas la pantalla. Recargá y volvé a intentar.")
+    new = "reviewer_models: " + ", ".join(entries) + "\n"
+    if found:
+        lines[found[-1]] = new        # the last one is the one `pairs` reads, so it is the one that counts
+    else:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.append(new)
+    result = {"path": str(path), "before": before, "after": ", ".join(entries), "backup": None}
+    if dry_run:
+        return result
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        backup = path.with_name(f"{path.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copy2(path, backup)
+        result["backup"] = str(backup)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
+    with os.fdopen(fd, "w") as handle:
+        handle.write("".join(lines))
+    if path.is_file():
+        shutil.copymode(path, tmp)
+    os.replace(tmp, path)
+    return result
+
+
 def default_branch(repo: Path, remote: str = "origin") -> str:
     proc = subprocess.run(["git", "-C", str(repo), "symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD"],
                           capture_output=True, text=True)
@@ -91,20 +157,24 @@ def gh_env(repo: Path, remote: str) -> dict[str, str]:
     return env
 
 
-def resolve(repo: Path, env: dict[str, str] | None = None, configured: dict[str, str] | None = None) -> dict[str, str]:
+def resolve(repo: Path, env: dict[str, str] | None = None, configured: dict[str, str] | None = None,
+            sources: dict[str, str] | None = None) -> dict[str, str]:
+    """The settings; `sources`, if given, is filled with the layer each came from: env, repo, user or default."""
     env = os.environ if env is None else env
     configured = block(repo / "AGENTS.md") if configured is None else configured
     mine = user_values(env)
+    sources = {} if sources is None else sources
     out: dict[str, str] = {}
     for key, default in DEFAULTS.items():  # `remote` comes first: the integration branch's default is read from it
         if f"JSTACK_{key.upper()}" in env:
-            out[key] = env[f"JSTACK_{key.upper()}"]
+            out[key], sources[key] = env[f"JSTACK_{key.upper()}"], "env"
         elif key in configured:
-            out[key] = configured[key]
+            out[key], sources[key] = configured[key], "repo"
         elif key in mine:
-            out[key] = mine[key]
+            out[key], sources[key] = mine[key], "user"
         else:
             out[key] = default if default is not None else default_branch(repo, out["remote"])
+            sources[key] = "default"
     return out
 
 
@@ -152,7 +222,26 @@ def main() -> None:
     ap.add_argument("key", nargs="?")
     ap.add_argument("--repo", type=Path, default=Path.cwd())
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--source", action="store_true")
+    ap.add_argument("--set", dest="new_value")
+    ap.add_argument("--expect")
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    if args.new_value is not None:
+        if args.key != "reviewer_models":
+            print("jstack-settings: --set only writes reviewer_models", file=sys.stderr)
+            sys.exit(2)
+        try:
+            print(json.dumps(set_reviewers(args.new_value, os.environ, args.expect, args.dry_run), ensure_ascii=False))
+        except ValueError as err:
+            print(f"jstack-settings: {err}", file=sys.stderr)
+            sys.exit(3)
+        return
+    if args.source:
+        where: dict[str, str] = {}
+        resolve(args.repo, sources=where)
+        print(where.get(args.key, "default"))
+        return
     values = resolve(args.repo)
     if args.key:
         if args.key not in values:

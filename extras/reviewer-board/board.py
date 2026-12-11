@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""reviewer-board: read-only page that shows the reviewer order, today's pick and why each one is skipped.
+"""reviewer-board: page that shows the reviewer order, today's pick and why each one is skipped, and lets the
+operator reorder them and set their level.
 
   board.py [--port 8765] [--repo PATH]      serves http://127.0.0.1:<port>/ (page) and /api/board.json
 
-Nothing here decides anything. Order and pick come from `reviewer-pick`, quota from `quota-probe` and its marks
-file, and the Hub is only asked what it reports. Standard library only; it binds to 127.0.0.1 and never writes.
+Order and pick come from `reviewer-pick`, quota from `quota-probe` and its marks file, and the Hub is only asked what
+it reports. The one write is the `reviewer_models:` line of the operator's settings file, and `jstack-settings --set`
+does it (validation, dated backup, one line only). Standard library only; it binds to 127.0.0.1, answers a write
+only when it comes from this page's own origin, and asks for an explicit confirmation before saving.
 """
 from __future__ import annotations
 
@@ -64,6 +67,63 @@ def reviewer_entries(repo: str) -> list[str]:
     if out.returncode != 0:
         raise RuntimeError(out.stderr.strip() or "no se pudo leer reviewer_models")
     return [e.strip() for e in out.stdout.strip().split(",") if e.strip()]
+
+
+def reviewer_source(repo: str) -> tuple[str, str]:
+    """(which layer wins, the value as the operator's own file has it). Only the `user` layer can be edited here."""
+    where = run([str(SETTINGS), "--repo", repo, "reviewer_models", "--source"]).stdout.strip() or "default"
+    raw = ""
+    if where == "user":
+        raw = run([str(SETTINGS), "--repo", repo, "reviewer_models"]).stdout.strip()
+    return where, raw
+
+
+LEVELS = {"low": "Baja", "medium": "Media", "high": "Alta"}
+
+
+def words(entry: str) -> str:
+    provider, _, model = entry.partition(":")
+    model, level = split_level(model)
+    if entry == "auto":
+        return "auto (el que pueda arrancar)"
+    return f"{provider} · {model or 'cualquier modelo'} · " + (f"nivel {LEVELS.get(level, level)}" if level else "sin nivel")
+
+
+def describe_change(before: list[str], after: list[str]) -> list[str]:
+    """What moved, in plain words: one sentence per reviewer whose place or level changed."""
+    out = []
+    for entry in after:
+        base = entry.partition("(")[0]
+        old = next((b for b in before if b.partition("(")[0] == base), None)
+        if old is None:
+            out.append(f"Entra {words(entry)} en el puesto {after.index(entry) + 1}.")
+            continue
+        was, now = before.index(old) + 1, after.index(entry) + 1
+        name = base.replace(":", " · ") if ":" in base else base
+        if was != now:
+            out.append(f"{name}: pasa del puesto {was} al {now}.")
+        if old != entry:
+            level = lambda e: LEVELS.get(split_level(e.partition(":")[2])[1] or "", "sin nivel")
+            out.append(f"{name}: el nivel pasa de {level(old)} a {level(entry)}.")
+    out += [f"Sale {words(b)}." for b in before if b.partition("(")[0] not in [a.partition("(")[0] for a in after]]
+    return out or ["No cambia nada."]
+
+
+def write_reviewers(repo: str, entries: list[str], expect: str, dry_run: bool) -> dict:
+    """Ask `jstack-settings --set` to validate and, unless dry_run, to save. Returns the same facts either way."""
+    where, _ = reviewer_source(repo)
+    if where not in ("user", "default"):
+        raise ValueError("Esta lista la fija " + ("una variable de entorno" if where == "env" else "el AGENTS.md del repo")
+                         + ", y manda sobre tu archivo. Guardar acá no cambiaría nada.")
+    cmd = [str(SETTINGS), "reviewer_models", "--set", ", ".join(entries), "--expect", expect]
+    out = run(cmd + (["--dry-run"] if dry_run else []))
+    if out.returncode != 0:
+        raise ValueError(out.stderr.strip().removeprefix("jstack-settings: ") or "No se pudo guardar.")
+    done = json.loads(out.stdout)
+    before = [e.strip() for e in (done["before"] or "").split(",") if e.strip()] or reviewer_entries(repo)
+    return {"saved": not dry_run, "backup": done["backup"], "before": before, "after": entries,
+            "before_words": [words(e) for e in before], "after_words": [words(e) for e in entries],
+            "changes": describe_change(before, entries)}
 
 
 def pick_today(repo: str) -> tuple[list[str], list[str], str]:
@@ -179,6 +239,7 @@ def split_level(model: str) -> tuple[str, str | None]:
 def build_board(repo: str = ".", now: float | None = None) -> dict:
     now = time.time() if now is None else now
     entries = reviewer_entries(repo)
+    where, raw = reviewer_source(repo)
     picks, skipped, error = pick_today(repo)
     marks = read_marks(now)
     hub = hub_report(now)
@@ -206,7 +267,8 @@ def build_board(repo: str = ".", now: float | None = None) -> dict:
             row["why"] = "Es el primero que puede arrancar hoy."
             chosen = row["entry"]
     return {"generated_at": now, "pick": picks[0] if picks else None, "picks": picks, "error": error,
-            "rows": rows, "hub": {"ok": hub["ok"], "reason": hub["reason"], "accounts": len(hub["accounts"])},
+            "rows": rows, "source": where, "editable": where in ("user", "default"), "expect": raw,
+            "hub": {"ok": hub["ok"], "reason": hub["reason"], "accounts": len(hub["accounts"])},
             "level_note": "El nivel sale del paréntesis del modelo, como en muse-ember(high). Si no lo tiene, el proveedor usa el suyo."}
 
 
@@ -236,7 +298,38 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, b"no existe", "text/plain; charset=utf-8")
 
-    do_POST = do_PUT = do_DELETE = lambda self: self._send(405, b"solo lectura", "text/plain; charset=utf-8")
+    def _own_origin(self) -> bool:
+        """A write is accepted only from this page itself: loopback Host (against DNS tricks), the same Origin, JSON."""
+        port = self.server.server_address[1]
+        ok = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin") or ""
+        return (self.headers.get("Host") in ok and origin in {f"http://{h}" for h in ok}
+                and (self.headers.get("Content-Type") or "").split(";")[0].strip() == "application/json")
+
+    def _json(self, status: int, data: dict) -> None:
+        self._send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def do_POST(self):
+        if self.path not in ("/api/reviewers/preview", "/api/reviewers/save"):
+            return self._json(404, {"error": "no existe"})
+        if not self._own_origin():
+            return self._json(403, {"error": "Este pedido no viene de la pantalla de la mesa."})
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 20000)) or b"{}")
+            entries, expect = body["entries"], body.get("expect", "")
+            if not (isinstance(entries, list) and all(isinstance(e, str) for e in entries) and isinstance(expect, str)):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            return self._json(400, {"error": "El pedido no tiene la forma esperada."})
+        save = self.path.endswith("/save")
+        if save and body.get("confirm") is not True:
+            return self._json(400, {"error": "Falta la confirmación explícita."})
+        try:
+            self._json(200, write_reviewers(self.repo, entries, expect, dry_run=not save))
+        except ValueError as err:
+            self._json(422, {"error": str(err)})
+
+    do_PUT = do_DELETE = lambda self: self._send(405, b"metodo no permitido", "text/plain; charset=utf-8")
 
 
 def main() -> int:

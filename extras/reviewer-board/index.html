@@ -37,20 +37,36 @@ p{margin:0}.muted{color:var(--muted)}
 .tag{font-size:.75rem;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--accent);color:var(--surface)}
 .fine{border-left:3px solid var(--warn);padding:8px 12px;background:var(--warn-soft);border-radius:0 8px 8px 0;font-size:.88rem}
 .note{font-size:.82rem;color:var(--muted)}
+.row.over{outline:2px dashed var(--accent)}.row.drag{opacity:.5}
+.row[draggable=true]{cursor:grab}
+.tools{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--accent);color:var(--surface);border-color:transparent;font-weight:600}
+button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.mv{min-width:44px;padding:0}
+.bar,.confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.confirm{flex-direction:column;align-items:stretch;border:2px solid var(--accent);border-radius:10px;padding:14px;background:var(--accent-soft)}
+.confirm ol,.confirm ul{margin:6px 0 0;padding-left:22px}
+.cols{display:grid;grid-template-columns:1fr;gap:12px}@media(min-width:700px){.cols{grid-template-columns:1fr 1fr}}
+.ok-msg{border-left:3px solid var(--ok);background:var(--ok-soft);padding:8px 12px;border-radius:0 8px 8px 0}
+.err-msg{border-left:3px solid var(--bad);background:var(--bad-soft);padding:8px 12px;border-radius:0 8px 8px 0}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="eyebrow">jstack · solo mirar</div>
+    <div class="eyebrow">jstack</div>
     <h1>Mesa de revisores</h1>
-    <p class="muted" style="margin-top:8px">El orden en que jstack elige quién revisa, a quién elegiría hoy y por qué saltea a cada uno. Esta pantalla no cambia nada.</p>
+    <p class="muted" style="margin-top:8px">El orden en que jstack elige quién revisa, a quién elegiría hoy y por qué saltea a cada uno. Podés cambiar el orden (con las flechas o arrastrando) y el nivel de cada revisor. Nada se guarda hasta que lo confirmes.</p>
   </header>
+  <div class="panel" id="editbar" hidden></div>
   <div class="panel today">
     <div class="eyebrow">Hoy revisaría</div>
     <b id="today">Cargando…</b>
     <ul class="list" id="list" aria-label="Orden de revisores"></ul>
   </div>
+  <div id="msg" role="status"></div>
   <div class="fine" id="hub">Consultando al Hub…</div>
   <p class="note" id="level"></p>
   <p class="note" id="stamp"></p>
@@ -59,16 +75,39 @@ p{margin:0}.muted{color:var(--muted)}
 (function(){
   var STATE={chosen:"Elegido hoy",waiting:"En espera",skipped:"Saltado",auto:"Red de seguridad"};
   var HUBCLASS={ok:"ok",out:"out",unknown:"unk"};
+  var LEVELS=[["","Sin nivel"],["low","Baja"],["medium","Media"],["high","Alta"]];
+  var data=null,draft=null,original="",preview=null,dragFrom=null;
   function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
   function fmt(epoch){return new Date(epoch*1000).toLocaleString("es-AR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
-  function render(d){
-    var list=document.getElementById("list");list.textContent="";
+  function base(entry){return entry.replace(/\((low|medium|high)\)$/,"")}
+  function levelOf(entry){var m=entry.match(/\((low|medium|high)\)$/);return m?m[1]:""}
+  function entries(){return draft.map(function(r){return r.entry})}
+  function dirty(){return draft&&entries().join(", ")!==original}
+  function say(text,bad){var m=document.getElementById("msg");m.textContent="";if(text){var d=el("div",bad?"err-msg":"ok-msg",text);m.appendChild(d)}}
+  function post(path,body){
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"No se pudo.");return j})});
+  }
+  function move(from,to){
+    if(to<0||to>=draft.length||draft[to].entry==="auto"||draft[from].entry==="auto"||from===to)return;
+    var item=draft.splice(from,1)[0];draft.splice(to,0,item);preview=null;render();
+  }
+  function setLevel(i,level){
+    var r=draft[i],b=base(r.entry);r.entry=level?b+"("+level+")":b;r.level=level||null;preview=null;render();
+  }
+  function startDraft(){
+    draft=data.rows.map(function(r){return Object.assign({},r)});
+    original=data.rows.map(function(r){return r.entry}).join(", ");
+  }
+  function render(){
+    var d=data,list=document.getElementById("list");list.textContent="";
     if(d.error&&!d.rows){document.getElementById("today").textContent="No pude leer el estado: "+d.error;return}
+    if(!draft)startDraft();
     var chosen=d.rows.filter(function(r){return r.state==="chosen"})[0];
     document.getElementById("today").textContent=chosen?chosen.provider+" · "+chosen.model:"Nadie tiene cuota: la revisión espera";
-    d.rows.forEach(function(r){
+    draft.forEach(function(r,i){
       var li=el("li","row "+r.state);
-      li.appendChild(el("div","pos",String(r.position)));
+      li.appendChild(el("div","pos",String(i+1)));
       var who=el("div","who");
       who.appendChild(el("strong","",r.provider+" · "+r.model));
       who.appendChild(el("span","",r.why));
@@ -76,22 +115,74 @@ p{margin:0}.muted{color:var(--muted)}
       var chips=el("div","chips");
       if(r.state==="chosen")chips.appendChild(el("span","tag","Elegido"));
       else chips.appendChild(el("span","chip "+(r.state==="skipped"?"out":"unk"),STATE[r.state]));
-      if(r.level!==null)chips.appendChild(el("span","chip","Nivel: "+r.level));else if(r.state!=="auto")chips.appendChild(el("span","chip unk","Nivel: no indicado"));
+      var lv=levelOf(r.entry);
+      if(lv)chips.appendChild(el("span","chip","Nivel: "+LEVELS.filter(function(l){return l[0]===lv})[0][1]));else if(r.state!=="auto")chips.appendChild(el("span","chip unk","Nivel: no indicado"));
       if(r.mark)chips.appendChild(el("span","chip out","Marca hasta "+fmt(r.mark.expires)));
       if(r.hub)chips.appendChild(el("span","chip "+HUBCLASS[r.hub.state],r.hub.text));
-      li.appendChild(chips);list.appendChild(li);
+      li.appendChild(chips);
+      if(d.editable&&r.entry!=="auto"){
+        var name=r.provider+" "+r.model,tools=el("div","tools");
+        var up=el("button","mv","▲");up.type="button";up.setAttribute("aria-label","Subir "+name);up.disabled=i===0;up.onclick=function(){move(i,i-1)};
+        var dn=el("button","mv","▼");dn.type="button";dn.setAttribute("aria-label","Bajar "+name);dn.disabled=i>=draft.length-1||draft[i+1].entry==="auto";dn.onclick=function(){move(i,i+1)};
+        tools.appendChild(up);tools.appendChild(dn);
+        if(r.provider==="hub"){
+          var lab=el("label","muted","Nivel ");var sel=document.createElement("select");sel.setAttribute("aria-label","Nivel de "+name);
+          LEVELS.forEach(function(l){var o=el("option","",l[1]);o.value=l[0];if(l[0]===lv)o.selected=true;sel.appendChild(o)});
+          sel.onchange=function(){setLevel(i,sel.value)};lab.appendChild(sel);tools.appendChild(lab);
+        }
+        li.appendChild(tools);
+        li.draggable=true;
+        li.ondragstart=function(e){dragFrom=i;li.classList.add("drag");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",String(i))};
+        li.ondragend=function(){dragFrom=null;li.classList.remove("drag")};
+        li.ondragover=function(e){if(dragFrom!==null){e.preventDefault();li.classList.add("over")}};
+        li.ondragleave=function(){li.classList.remove("over")};
+        li.ondrop=function(e){e.preventDefault();li.classList.remove("over");if(dragFrom!==null)move(dragFrom,i)};
+      }
+      list.appendChild(li);
     });
     document.getElementById("hub").textContent=d.hub.ok
       ?"El Hub informa por cuenta ("+d.hub.accounts+" cuentas): si está en pausa, por qué y por cuánto tiempo, y en algunos proveedores cuánto uso lleva. No informa saldo restante por modelo: cuando no hay dato, la fila dice «Sin dato»."
       :"Sin dato del Hub: "+d.hub.reason+" Los saltos de arriba salen solo de las marcas y la sonda de cuota.";
-    document.getElementById("level").textContent=d.level_note;
-    document.getElementById("stamp").textContent="Actualizado "+fmt(d.generated_at).replace(/\.$/,"")+". Se refresca solo cada minuto.";
+    document.getElementById("level").textContent=d.level_note+" El Hub solo acepta Baja, Media o Alta, y solo los modelos del Hub llevan nivel.";
+    document.getElementById("stamp").textContent="Actualizado "+fmt(d.generated_at).replace(/\.$/,"")+". Se refresca solo cada minuto mientras no estés editando.";
+    renderBar();
   }
-  function load(){
-    fetch("/api/board.json",{cache:"no-store"}).then(function(r){return r.json()}).then(render)
+  function listOf(title,items,tag){var box=el("div");box.appendChild(el("strong","",title));var l=el(tag);items.forEach(function(t){l.appendChild(el("li","",t))});box.appendChild(l);return box}
+  function renderBar(){
+    var bar=document.getElementById("editbar");bar.textContent="";
+    if(!data.editable){bar.hidden=false;bar.appendChild(el("p","muted","Para cambiar el orden hay que editar donde se fija: "+(data.source==="env"?"una variable de entorno JSTACK_REVIEWER_MODELS manda sobre tu archivo.":"el AGENTS.md del repo manda sobre tu archivo.")+" Desde acá no se puede."));return}
+    bar.hidden=!dirty()&&!preview;
+    if(bar.hidden)return;
+    if(preview){
+      var c=el("div","confirm");
+      c.appendChild(el("strong","","¿Guardar estos cambios?"));
+      var cols=el("div","cols");
+      cols.appendChild(listOf("Antes",preview.before_words,"ol"));cols.appendChild(listOf("Después",preview.after_words,"ol"));
+      c.appendChild(cols);c.appendChild(listOf("Qué cambia",preview.changes,"ul"));
+      c.appendChild(el("p","note","Se guarda una copia de tu archivo con la fecha antes de escribir, y solo cambia la línea de revisores. Los cambios valen desde la próxima revisión."));
+      var row=el("div","bar");
+      var yes=el("button","main","Sí, guardar");yes.type="button";yes.onclick=save;
+      var no=el("button","","Seguir editando");no.type="button";no.onclick=function(){preview=null;render()};
+      row.appendChild(yes);row.appendChild(no);c.appendChild(row);bar.appendChild(c);return;
+    }
+    bar.appendChild(el("p","","Hay cambios sin guardar. Las etiquetas «Elegido» y «En espera» se recalculan cuando guardes."));
+    var b=el("div","bar");
+    var go=el("button","main","Revisar y guardar…");go.type="button";go.onclick=function(){
+      post("/api/reviewers/preview",{entries:entries(),expect:data.expect}).then(function(p){preview=p;say("");render()}).catch(function(e){say(e.message,true)})};
+    var un=el("button","","Descartar cambios");un.type="button";un.onclick=function(){draft=null;preview=null;say("");render()};
+    b.appendChild(go);b.appendChild(un);bar.appendChild(b);
+  }
+  function save(){
+    post("/api/reviewers/save",{entries:entries(),expect:data.expect,confirm:true}).then(function(r){
+      draft=null;preview=null;say("Guardado. Copia del archivo anterior: "+r.backup);load(true);
+    }).catch(function(e){preview=null;say(e.message,true);render()});
+  }
+  function load(force){
+    if(!force&&(dirty()||preview))return;
+    fetch("/api/board.json",{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){data=d;if(force||!dirty())draft=null;render()})
       .catch(function(){document.getElementById("today").textContent="No pude hablar con el servicio."});
   }
-  load();setInterval(load,60000);
+  load(true);setInterval(load,60000);
 })();
 </script>
 </body>

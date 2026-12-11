@@ -56,7 +56,7 @@ def test_the_card_holds_the_eight_rules_and_stays_short():
         assert len(found) == 1, f"the card must have exactly one rule {start!r}"
         for token in tokens:
             assert token in found[0], f"rule {start.strip()} lost {token}"
-    assert len(CARD.search(text).group(1).split()) <= 320, "the card is read by every session: keep it short"
+    assert len(CARD.search(text).group(1).split()) <= 360, "the card is read by every session: keep it short"  # 320 -> 360 on purpose: how a question to the operator is written
     assert "## jstack settings" in text and "\nui_paths:" in text and "\nintegration_branch: main" in text
 
 

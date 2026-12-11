@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa de revisores</title>
+<style>
+:root{
+  --bg:#f3f4f7; --surface:#ffffff; --ink:#1a1f2b; --muted:#5b6475; --line:#dde0e7;
+  --accent:#2b44c9; --accent-soft:#e6eafb;
+  --ok:#17794a; --ok-soft:#ddf3e8; --warn:#8a5a00; --warn-soft:#fbefd2; --bad:#b3261e; --bad-soft:#fbe3e1;
+  --display:"Space Grotesk","Inter",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12151c; --surface:#1b202b; --ink:#eceef3; --muted:#9aa3b5; --line:#2c3341;
+  --accent:#8fa2ff; --accent-soft:#252d52;
+  --ok:#59d08f; --ok-soft:#183a2a; --warn:#e8b44f; --warn-soft:#3b2f12; --bad:#ff8c84; --bad-soft:#442221; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55;padding:28px 16px 56px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-family:var(--display);font-size:2rem;line-height:1.15;margin:0;text-wrap:balance}
+p{margin:0}.muted{color:var(--muted)}
+.eyebrow{font-size:.72rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.today b{font-family:var(--display);font-size:1.15rem;overflow-wrap:anywhere}
+.list{display:flex;flex-direction:column;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.row{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:start;border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.row.skipped{opacity:.75}
+.pos{font-family:var(--display);font-weight:700;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+.who{min-width:0;display:flex;flex-direction:column;gap:2px}
+.who strong{font-weight:600;overflow-wrap:anywhere}.who span{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.chips{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{font-size:.8rem;border-radius:999px;border:1px solid var(--line);padding:3px 10px;overflow-wrap:anywhere}
+.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.chip.out{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.chip.unk{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.tag{font-size:.75rem;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--accent);color:var(--surface)}
+.fine{border-left:3px solid var(--warn);padding:8px 12px;background:var(--warn-soft);border-radius:0 8px 8px 0;font-size:.88rem}
+.note{font-size:.82rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">jstack · solo mirar</div>
+    <h1>Mesa de revisores</h1>
+    <p class="muted" style="margin-top:8px">El orden en que jstack elige quién revisa, a quién elegiría hoy y por qué saltea a cada uno. Esta pantalla no cambia nada.</p>
+  </header>
+  <div class="panel today">
+    <div class="eyebrow">Hoy revisaría</div>
+    <b id="today">Cargando…</b>
+    <ul class="list" id="list" aria-label="Orden de revisores"></ul>
+  </div>
+  <div class="fine" id="hub">Consultando al Hub…</div>
+  <p class="note" id="level"></p>
+  <p class="note" id="stamp"></p>
+</div>
+<script>
+(function(){
+  var STATE={chosen:"Elegido hoy",waiting:"En espera",skipped:"Saltado",auto:"Red de seguridad"};
+  var HUBCLASS={ok:"ok",out:"out",unknown:"unk"};
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+  function fmt(epoch){return new Date(epoch*1000).toLocaleString("es-AR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
+  function render(d){
+    var list=document.getElementById("list");list.textContent="";
+    if(d.error&&!d.rows){document.getElementById("today").textContent="No pude leer el estado: "+d.error;return}
+    var chosen=d.rows.filter(function(r){return r.state==="chosen"})[0];
+    document.getElementById("today").textContent=chosen?chosen.provider+" · "+chosen.model:"Nadie tiene cuota: la revisión espera";
+    d.rows.forEach(function(r){
+      var li=el("li","row "+r.state);
+      li.appendChild(el("div","pos",String(r.position)));
+      var who=el("div","who");
+      who.appendChild(el("strong","",r.provider+" · "+r.model));
+      who.appendChild(el("span","",r.why));
+      li.appendChild(who);
+      var chips=el("div","chips");
+      if(r.state==="chosen")chips.appendChild(el("span","tag","Elegido"));
+      else chips.appendChild(el("span","chip "+(r.state==="skipped"?"out":"unk"),STATE[r.state]));
+      if(r.level!==null)chips.appendChild(el("span","chip","Nivel: "+r.level));else if(r.state!=="auto")chips.appendChild(el("span","chip unk","Nivel: no indicado"));
+      if(r.mark)chips.appendChild(el("span","chip out","Marca hasta "+fmt(r.mark.expires)));
+      if(r.hub)chips.appendChild(el("span","chip "+HUBCLASS[r.hub.state],r.hub.text));
+      li.appendChild(chips);list.appendChild(li);
+    });
+    document.getElementById("hub").textContent=d.hub.ok
+      ?"El Hub informa por cuenta ("+d.hub.accounts+" cuentas): si está en pausa, por qué y por cuánto tiempo, y en algunos proveedores cuánto uso lleva. No informa saldo restante por modelo: cuando no hay dato, la fila dice «Sin dato»."
+      :"Sin dato del Hub: "+d.hub.reason+" Los saltos de arriba salen solo de las marcas y la sonda de cuota.";
+    document.getElementById("level").textContent=d.level_note;
+    document.getElementById("stamp").textContent="Actualizado "+fmt(d.generated_at).replace(/\.$/,"")+". Se refresca solo cada minuto.";
+  }
+  function load(){
+    fetch("/api/board.json",{cache:"no-store"}).then(function(r){return r.json()}).then(render)
+      .catch(function(){document.getElementById("today").textContent="No pude hablar con el servicio."});
+  }
+  load();setInterval(load,60000);
+})();
+</script>
+</body>
+</html>

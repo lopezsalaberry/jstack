@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""reviewer-board: read-only page that shows the reviewer order, today's pick and why each one is skipped.
+
+  board.py [--port 8765] [--repo PATH]      serves http://127.0.0.1:<port>/ (page) and /api/board.json
+
+Nothing here decides anything. Order and pick come from `reviewer-pick`, quota from `quota-probe` and its marks
+file, and the Hub is only asked what it reports. Standard library only; it binds to 127.0.0.1 and never writes.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WAVE = HERE.parents[1] / "skills" / "wave" / "scripts"
+SETTINGS = HERE.parents[1] / "skills" / "jstack" / "scripts" / "jstack-settings"
+DEFAULT_PORT = 8765
+HUB_URL = os.environ.get("REVIEWER_BOARD_HUB", "http://127.0.0.1:8317")
+HUB_COOLDOWN = 600      # seconds without asking the Hub again after it refused us: it bans after a few failures
+
+_hub_cache: dict = {"at": 0.0, "value": None}
+
+
+def marks_path() -> Path:
+    return Path(os.environ.get("JSTACK_QUOTA_MARKS") or Path.home() / ".config" / "jstack" / "quota-marks.txt")
+
+
+def read_marks(now: float | None = None) -> dict[str, dict]:
+    """Marks still in force, by provider: {'expires': epoch, 'reason': text}. Expired lines are ignored."""
+    now = time.time() if now is None else now
+    out: dict[str, dict] = {}
+    try:
+        lines = marks_path().read_text().splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        parts = line.strip().split(None, 2)
+        if len(parts) < 2 or parts[0].startswith("#"):
+            continue
+        try:
+            expires = float(parts[1])
+        except ValueError:
+            continue
+        if expires > now:
+            out[parts[0]] = {"expires": expires, "reason": parts[2] if len(parts) > 2 else ""}
+    return out
+
+
+def run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, *cmd], capture_output=True, text=True, timeout=60)
+
+
+def reviewer_entries(repo: str) -> list[str]:
+    out = run([str(SETTINGS), "--repo", repo, "reviewer_models"])
+    if out.returncode != 0:
+        raise RuntimeError(out.stderr.strip() or "no se pudo leer reviewer_models")
+    return [e.strip() for e in out.stdout.strip().split(",") if e.strip()]
+
+
+def pick_today(repo: str) -> tuple[list[str], list[str], str]:
+    """(picks, skipped entries, error). Picks are the lines reviewer-pick prints; the first is today's."""
+    out = run([str(WAVE / "reviewer-pick"), "--repo", repo])
+    skipped = []
+    for line in out.stderr.splitlines():
+        if line.startswith("reviewer-pick: skipped "):
+            skipped.append(line[len("reviewer-pick: skipped "):].split(" (")[0].strip())
+    picks = [l.strip() for l in out.stdout.splitlines() if l.strip()]
+    error = "" if out.returncode in (0, 1) else (out.stderr.strip() or "reviewer-pick falló")
+    return picks, skipped, error
+
+
+def hub_key() -> str | None:
+    path = Path(os.environ.get("REVIEWER_BOARD_HUB_KEY_FILE") or Path.home() / ".cli-proxy-api" / "management.key")
+    try:
+        return path.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def hub_report(now: float | None = None) -> dict:
+    """What the Hub says about its accounts. Never raises; `ok` False carries a plain reason. Cached because a few
+    refusals make the Hub ban the caller's address."""
+    now = time.time() if now is None else now
+    cached = _hub_cache["value"]
+    if cached is not None and now - _hub_cache["at"] < (60 if cached["ok"] else HUB_COOLDOWN):
+        return cached
+    value = _hub_fetch()
+    _hub_cache.update(at=now, value=value)
+    return value
+
+
+def _hub_fetch() -> dict:
+    key = hub_key()
+    if not key:
+        return {"ok": False, "reason": "No hay clave de gestión del Hub en este equipo.", "accounts": []}
+    req = urllib.request.Request(HUB_URL + "/v0/management/auth-files", headers={"Authorization": "Bearer " + key})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as err:
+        return {"ok": False, "reason": f"El Hub rechazó la consulta (código {err.code}).", "accounts": []}
+    except (OSError, ValueError):
+        return {"ok": False, "reason": "No pude hablar con el Hub.", "accounts": []}
+    return {"ok": True, "reason": "", "accounts": summarize_hub(data)}
+
+
+REASONS = {"payment_required": "pago requerido", "rate_limit": "límite de uso", "quota_exceeded": "cuota agotada"}
+
+
+def summarize_hub(data) -> list[dict]:
+    """One row per Hub account with only quota and cooldown facts, never emails, names or tokens.
+    The Hub reports: `unavailable`/`disabled` per account, `cooldowns` per model (reason and seconds left) and, for
+    some providers, `quota.signals` (Claude: weekly use; Codex: 5 h and weekly use). Others send no signals."""
+    files = data.get("files", []) if isinstance(data, dict) else []
+    rows = []
+    for item in files:
+        if not isinstance(item, dict):
+            continue
+        signals = (item.get("quota") or {}).get("signals") or {}
+        usage = []
+        week = signals.get("Anthropic-Ratelimit-Unified-7d-Utilization")
+        if week is not None:
+            usage.append(f"semana {round(float(week) * 100)} %")
+        for window, label in (("Primary", "5 h"), ("Secondary", "semana")):
+            used = signals.get(f"X-Codex-{window}-Used-Percent")
+            if used is not None:
+                usage.append(f"{label} {round(float(used))} %")
+        cooldowns = [{"model": str(c.get("model_key") or ""), "scope": str(c.get("scope") or ""),
+                      "reason": str(c.get("reason") or ""), "remaining": int(c.get("remaining_seconds") or 0)}
+                     for c in item.get("cooldowns") or [] if isinstance(c, dict) and int(c.get("remaining_seconds") or 0) > 0]
+        rows.append({"provider": str(item.get("provider") or item.get("type") or "?"),
+                     "unavailable": bool(item.get("unavailable") or item.get("disabled")),
+                     "usage": usage, "cooldowns": cooldowns})
+    return rows
+
+
+def same_model(key: str, model: str) -> bool:
+    return bool(key and model) and (key == model or key.startswith(model) or model.startswith(key))
+
+
+def minutes(seconds: int) -> str:
+    return f"{seconds // 3600} h {seconds % 3600 // 60} min" if seconds >= 3600 else f"{max(1, seconds // 60)} min"
+
+
+def hub_for(provider: str, model: str, hub: dict) -> dict:
+    """What the Hub says for one reviewer entry: per account, and per model only through its cooldowns."""
+    if not hub["ok"]:
+        return {"state": "unknown", "text": "Sin dato: " + hub["reason"]}
+    mine = [a for a in hub["accounts"] if a["provider"] == provider]
+    if not mine:
+        return {"state": "unknown", "text": "Sin dato: el Hub no lista cuentas de este proveedor."}
+    stopped = [a for a in mine if a["unavailable"]
+               or any(c["scope"] == "model" and same_model(c["model"], model) for c in a["cooldowns"])]
+    if len(stopped) == len(mine):
+        waits = [c for a in mine for c in a["cooldowns"] if same_model(c["model"], model)]
+        why = REASONS.get(waits[0]["reason"], waits[0]["reason"]) if waits else "cuenta no disponible"
+        left = f", vuelve en {minutes(min(c['remaining'] for c in waits))}" if waits else ""
+        return {"state": "out", "text": f"El Hub lo tiene en pausa en {len(mine)} de {len(mine)} cuentas ({why}{left})."}
+    usage = "; ".join(f"{u}" for a in mine for u in a["usage"])
+    text = f"El Hub: {len(mine) - len(stopped)} de {len(mine)} cuentas sin pausa para este modelo"
+    return {"state": "ok", "text": text + (f". Uso: {usage}." if usage else ". No informa cuánto uso queda.")}
+
+
+def split_level(model: str) -> tuple[str, str | None]:
+    """`muse-x(high)` -> (`muse-x`, `high`): the Hub's own way to carry the level inside the model name."""
+    found = re.fullmatch(r"(.+?)\((\w+)\)", model)
+    return (found.group(1), found.group(2)) if found else (model, None)
+
+
+def build_board(repo: str = ".", now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    entries = reviewer_entries(repo)
+    picks, skipped, error = pick_today(repo)
+    marks = read_marks(now)
+    hub = hub_report(now)
+    rows, chosen = [], None
+    for position, entry in enumerate(entries, 1):
+        provider, _, model = entry.partition(":")
+        model, level = split_level(model)
+        row = {"position": position, "entry": entry, "provider": provider, "model": model or "cualquiera",
+               "level": level, "mark": marks.get(provider), "hub": None}
+        if entry == "auto":
+            row.update(model="cualquiera que pueda arrancar", provider="auto",
+                       state="auto", why="Es la red de seguridad: lo que el arnés pueda arrancar.")
+        else:
+            row["hub"] = hub_for(provider, model, hub)
+            if entry in skipped:
+                mark = marks.get(provider)
+                row.update(state="skipped", why=("Saltado: " + mark["reason"]) if mark and mark["reason"]
+                           else "Saltado: la sonda de cuota dice que no le queda.")
+            else:
+                row.update(state="waiting", why="Si los de arriba fallan, entra este.")
+        rows.append(row)
+    for row in rows:
+        if row["state"] in ("waiting", "auto") and chosen is None and picks:
+            row["state"] = "chosen"
+            row["why"] = "Es el primero que puede arrancar hoy."
+            chosen = row["entry"]
+    return {"generated_at": now, "pick": picks[0] if picks else None, "picks": picks, "error": error,
+            "rows": rows, "hub": {"ok": hub["ok"], "reason": hub["reason"], "accounts": len(hub["accounts"])},
+            "level_note": "El nivel sale del paréntesis del modelo, como en muse-ember(high). Si no lo tiene, el proveedor usa el suyo."}
+
+
+class Handler(BaseHTTPRequestHandler):
+    repo = "."
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status: int, body: bytes, kind: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/api/board.json":
+            try:
+                body, status = json.dumps(build_board(self.repo), ensure_ascii=False).encode(), 200
+            except Exception as err:  # the page shows the message instead of a blank screen
+                body, status = json.dumps({"error": str(err)}, ensure_ascii=False).encode(), 500
+            self._send(status, body, "application/json; charset=utf-8")
+        else:
+            self._send(404, b"no existe", "text/plain; charset=utf-8")
+
+    do_POST = do_PUT = do_DELETE = lambda self: self._send(405, b"solo lectura", "text/plain; charset=utf-8")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=int(os.environ.get("REVIEWER_BOARD_PORT", DEFAULT_PORT)))
+    ap.add_argument("--repo", default=".")
+    args = ap.parse_args()
+    Handler.repo = args.repo
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    print(f"reviewer-board: http://127.0.0.1:{args.port}/", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

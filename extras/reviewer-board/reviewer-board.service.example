@@ -1,0 +1,13 @@
+# Example only: copy to ~/.config/systemd/user/reviewer-board.service, fix the path, then
+#   systemctl --user daemon-reload && systemctl --user enable --now reviewer-board
+# It only reads. It listens on 127.0.0.1:8765 and nothing else.
+[Unit]
+Description=jstack reviewer board (read only)
+
+[Service]
+ExecStart=/usr/bin/python3 %h/path/to/jstack/extras/reviewer-board/board.py --port 8765
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

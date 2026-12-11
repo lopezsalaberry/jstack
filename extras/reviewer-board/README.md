@@ -1,7 +1,7 @@
 # reviewer-board
 
-The reviewer order, who `reviewer-pick` would start today, and why each skipped one is skipped. Stage 1 only looks;
-stage 2 (this one) lets the operator change the order and the level of each reviewer and save it.
+One line per reviewer: who `reviewer-pick` would start today and each one's short quota status. The operator can
+reorder and set the level of the Hub entries and save it.
 
     python3 extras/reviewer-board/board.py            # http://127.0.0.1:8765/ and /api/board.json
     python3 extras/reviewer-board/board.py --port 9000 --repo /path/to/repo
@@ -38,6 +38,11 @@ The rules, each with a test in `tests/test_reviewer_board_edit.py`:
   the Hub management key; do not put the key in the unit file, the repo or an environment variable). The key is never
   printed, stored or sent to the page. Only provider, paused or not and the retry time are kept; no emails or tokens.
   The Hub bans an address after a few refused calls, so a refusal is remembered for 10 minutes.
-- Level: the `(high)` suffix of the model in `reviewer_models`; without it the page says the level is not given.
+- Level: the `(high)` suffix of the model in `reviewer_models`; without it the row shows no level at all.
+- Readable names and `Gratis`: the Hub publishes no model catalog, so `NAMES` in `board.py` spells the known ids;
+  an unknown id shows as it comes, with no invented label or cost.
+- The save bar appears only with unsaved changes, with what changed and who would review today under the draft
+  order (recomputed from the same marks/Hub statuses, which do not depend on order). Data refreshes every minute
+  only while nothing is unsaved.
 
 The unit in `reviewer-board.service.example` is an example; nothing here installs it.

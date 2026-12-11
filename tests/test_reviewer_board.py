@@ -130,20 +130,21 @@ def test_hub_accounts_keep_only_quota_facts_never_emails_names_or_tokens():
 
 def test_a_model_cooldown_on_one_account_leaves_the_provider_usable_and_shows_the_use():
     got = board.hub_for("claude", "claude-opus-5-5", hub_ok())
-    assert got["state"] == "ok" and "1 de 2" in got["text"] and "semana 52 %" in got["text"]
+    # Short status only: ready, plus the reported use as a small %. No account counts.
+    assert got["state"] == "ok" and got["text"] == "Listo · 70 %"
 
 
 def test_a_cooldown_on_every_account_of_that_model_is_out_with_reason_and_time_but_other_models_are_not():
     hub = hub_ok()
-    got = board.hub_for("antigravity", "gemini-4-neon", hub)
-    assert got["state"] == "out" and "pago requerido" in got["text"] and "12 min" in got["text"]
+    got = board.hub_for("antigravity", "gemini-4-neon", hub, now=1000.0)
+    assert got["state"] == "out" and "pago requerido" in got["text"] and " · hasta " in got["text"]
     assert board.hub_for("antigravity", "gemini-4-hydrogen", hub)["state"] == "ok"
 
 
-def test_a_provider_that_sends_no_signals_says_so_and_one_the_hub_does_not_list_is_no_data():
-    assert "No informa cuánto uso queda" in board.hub_for("xai", "grok-x", hub_ok())["text"]
+def test_a_provider_that_sends_no_signals_is_ready_without_inventing_text_and_one_the_hub_does_not_list_is_no_data():
+    assert board.hub_for("xai", "grok-x", hub_ok())["text"] == "Listo"
     got = board.hub_for("cursor", "grok-4.7", hub_ok())
-    assert got["state"] == "unknown" and got["text"].startswith("Sin dato")
+    assert got["state"] == "unknown" and got["text"] == "Sin dato"
 
 
 def test_the_service_serves_the_page_and_json_on_loopback_and_refuses_writes(world):

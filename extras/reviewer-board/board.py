@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""reviewer-board: page that shows the reviewer order, today's pick and why each one is skipped, and lets the
-operator reorder them and set their level.
+"""reviewer-board: one line per reviewer — who reviews today, each one's short quota status — and lets the
+operator reorder them and set the level of the Hub ones.
 
   board.py [--port 8765] [--repo PATH]      serves http://127.0.0.1:<port>/ (page) and /api/board.json
 
@@ -79,6 +79,20 @@ def reviewer_source(repo: str) -> tuple[str, str]:
 
 
 LEVELS = {"low": "Baja", "medium": "Media", "high": "Alta"}
+
+# Readable names and the only cost fact the page shows. The Hub publishes no model catalog to read this from, so it
+# is spelled out here; an id missing from the table shows as it comes, with no invented label or cost.
+NAMES = {"muse-ember-1.1-free": ("Muse Ember 1.1", True), "grok-4.7": ("Grok 4.7", False),
+         "claude-opus-5-5": ("Opus 5.5", False), "claude-opus-5": ("Opus 5", False),
+         "claude-sonnet-5": ("Sonnet 5", False), "claude-haiku-5": ("Haiku 5", False)}
+
+
+def display_name(provider: str, model: str) -> tuple[str, bool]:
+    """(readable name, free?) for one entry. `auto` and unknown ids stay readable, never decorated."""
+    if provider == "auto":
+        return "Automático", False
+    name, free = NAMES.get(model, (model or "cualquiera", False))
+    return name, free
 
 
 def words(entry: str) -> str:
@@ -175,6 +189,22 @@ def _hub_fetch() -> dict:
 
 REASONS = {"payment_required": "pago requerido", "rate_limit": "límite de uso", "quota_exceeded": "cuota agotada"}
 
+# How long a pause lasts, in the page's short words: until a wall-clock time while it is today, else a relative span.
+def until_text(expires: float, now: float) -> str:
+    left = int(expires - now)
+    if left <= 0:
+        return ""
+    end = time.localtime(expires)
+    if time.strftime("%Y-%m-%d", time.localtime(now)) == time.strftime("%Y-%m-%d", end):
+        return time.strftime("%H:%M", end)
+    return minutes(left)
+
+
+def usage_pct(usage: list[str]) -> str:
+    """Just the average percentage, small, next to the status — never 'semana 53 %' spelled out as a sentence."""
+    percents = [int(u.rsplit(" ", 2)[-2]) for u in usage if u.rsplit(" ", 2)[-2].isdigit()]
+    return f"{round(sum(percents) / len(percents))} %" if percents else ""
+
 
 def summarize_hub(data) -> list[dict]:
     """One row per Hub account with only quota and cooldown facts, never emails, names or tokens.
@@ -211,29 +241,52 @@ def minutes(seconds: int) -> str:
     return f"{seconds // 3600} h {seconds % 3600 // 60} min" if seconds >= 3600 else f"{max(1, seconds // 60)} min"
 
 
-def hub_for(provider: str, model: str, hub: dict) -> dict:
-    """What the Hub says for one reviewer entry: per account, and per model only through its cooldowns."""
+def hub_for(provider: str, model: str, hub: dict, now: float | None = None) -> dict:
+    """The Hub's short status for one entry: no account counts, no sentences. `Sin dato` when the Hub has no word
+    for this provider (it lists none for `hub` or `cursor`); paused in every account is `Sin cupo` with why and until."""
+    now = time.time() if now is None else now
     if not hub["ok"]:
-        return {"state": "unknown", "text": "Sin dato: " + hub["reason"]}
+        return {"state": "unknown", "text": "Sin dato"}
     mine = [a for a in hub["accounts"] if a["provider"] == provider]
     if not mine:
-        return {"state": "unknown", "text": "Sin dato: el Hub no lista cuentas de este proveedor."}
+        return {"state": "unknown", "text": "Sin dato"}
     stopped = [a for a in mine if a["unavailable"]
                or any(c["scope"] == "model" and same_model(c["model"], model) for c in a["cooldowns"])]
     if len(stopped) == len(mine):
         waits = [c for a in mine for c in a["cooldowns"] if same_model(c["model"], model)]
         why = REASONS.get(waits[0]["reason"], waits[0]["reason"]) if waits else "cuenta no disponible"
-        left = f", vuelve en {minutes(min(c['remaining'] for c in waits))}" if waits else ""
-        return {"state": "out", "text": f"El Hub lo tiene en pausa en {len(mine)} de {len(mine)} cuentas ({why}{left})."}
-    usage = "; ".join(f"{u}" for a in mine for u in a["usage"])
-    text = f"El Hub: {len(mine) - len(stopped)} de {len(mine)} cuentas sin pausa para este modelo"
-    return {"state": "ok", "text": text + (f". Uso: {usage}." if usage else ". No informa cuánto uso queda.")}
+        left = f" · hasta {until_text(now + min(c['remaining'] for c in waits), now)}" if waits else ""
+        return {"state": "out", "text": f"Sin cupo · {why}{left}"}
+    usage = usage_pct([u for a in mine for u in a["usage"]])
+    return {"state": "ok", "text": "Listo" + (f" · {usage}" if usage else "")}
 
 
 def split_level(model: str) -> tuple[str, str | None]:
     """`muse-x(high)` -> (`muse-x`, `high`): the Hub's own way to carry the level inside the model name."""
     found = re.fullmatch(r"(.+?)\((\w+)\)", model)
     return (found.group(1), found.group(2)) if found else (model, None)
+
+
+def short_reason(mark: dict | None) -> str:
+    """The quota mark's reason, cut to decision size: what it is and until when, nothing more."""
+    if not mark or not mark.get("reason"):
+        return "sin cupo"
+    return mark["reason"]
+
+
+def row_status(row: dict, now: float) -> str:
+    """One short status phrase for the right of the row: quota probe first, then the Hub, then no data."""
+    if row["entry"] == "auto":
+        return "red de seguridad"
+    if row["state"] == "skipped":
+        until = until_text(row["mark"]["expires"], now) if row.get("mark") else ""
+        return f"Sin cupo{f' · hasta {until}' if until else ''}"
+    hub = row.get("hub") or {}
+    if hub.get("state") == "out":
+        return hub["text"]
+    if hub.get("state") == "ok":
+        return hub["text"]
+    return "Sin dato"
 
 
 def build_board(repo: str = ".", now: float | None = None) -> dict:
@@ -247,29 +300,33 @@ def build_board(repo: str = ".", now: float | None = None) -> dict:
     for position, entry in enumerate(entries, 1):
         provider, _, model = entry.partition(":")
         model, level = split_level(model)
+        name, free = display_name(provider, model)
         row = {"position": position, "entry": entry, "provider": provider, "model": model or "cualquiera",
-               "level": level, "mark": marks.get(provider), "hub": None}
+               "name": name, "free": free, "level": level, "mark": marks.get(provider), "hub": None}
         if entry == "auto":
-            row.update(model="cualquiera que pueda arrancar", provider="auto",
-                       state="auto", why="Es la red de seguridad: lo que el arnés pueda arrancar.")
+            row.update(state="auto", why="red de seguridad", status="red de seguridad")
+        elif entry in skipped:
+            row.update(state="skipped", why=(marks.get(provider) or {}).get("reason", ""), status="")
+            row["hub"] = hub_for(provider, model, hub, now)
+            row["status"] = row_status(row, now)
         else:
-            row["hub"] = hub_for(provider, model, hub)
-            if entry in skipped:
-                mark = marks.get(provider)
-                row.update(state="skipped", why=("Saltado: " + mark["reason"]) if mark and mark["reason"]
-                           else "Saltado: la sonda de cuota dice que no le queda.")
-            else:
-                row.update(state="waiting", why="Si los de arriba fallan, entra este.")
+            row.update(state="waiting", why="", status="")
+            row["hub"] = hub_for(provider, model, hub, now)
+            row["status"] = row_status(row, now)
         rows.append(row)
     for row in rows:
         if row["state"] in ("waiting", "auto") and chosen is None and picks:
             row["state"] = "chosen"
-            row["why"] = "Es el primero que puede arrancar hoy."
             chosen = row["entry"]
+    for row in rows:
+        row["status"] = row_status(row, now)
+    pick_row = next((r for r in rows if r["entry"] == chosen), None) if chosen else None
+    settings_path = str(Path(os.environ.get("JSTACK_USER_SETTINGS") or Path.home() / ".config" / "jstack" / "settings"))
     return {"generated_at": now, "pick": picks[0] if picks else None, "picks": picks, "error": error,
-            "rows": rows, "source": where, "editable": where in ("user", "default"), "expect": raw,
-            "hub": {"ok": hub["ok"], "reason": hub["reason"], "accounts": len(hub["accounts"])},
-            "level_note": "El nivel sale del paréntesis del modelo, como en muse-ember(high). Si no lo tiene, el proveedor usa el suyo."}
+            "today": pick_row["name"] if pick_row else None, "rows": rows,
+            "source": where, "editable": where in ("user", "default"), "expect": raw,
+            "settings_path": settings_path,
+            "hub": {"ok": hub["ok"], "reason": hub["reason"], "accounts": len(hub["accounts"])}}
 
 
 class Handler(BaseHTTPRequestHandler):
